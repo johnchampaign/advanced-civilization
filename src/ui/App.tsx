@@ -27,10 +27,13 @@ export type View = 'map' | 'ast' | 'census' | 'tools' | 'goods' | 'log';
 // offered for resume on the setup screen. Device-local by design — server-side
 // persistence (and rated play) is what Online → vs AI already provides.
 const AUTOSAVE_KEY = 'advciv-autosave';
+// The last game to finish, kept so its final scores can be looked at again after
+// closing the browser (report 6cd376c1). Replaced when the next game ends.
+const FINISHED_KEY = 'advciv-last-finished';
 interface SavedGame { savedAt: number; config: { players: PlayerId[]; human: PlayerId }; seats: Record<PlayerId, 'human' | 'ai'>; state: GameState }
-function loadAutosave(): SavedGame | null {
+function loadAutosave(key = AUTOSAVE_KEY): SavedGame | null {
   try {
-    const raw = localStorage.getItem(AUTOSAVE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const s = JSON.parse(raw) as SavedGame;
     // A save from a different engine schema can't be trusted to resume — but a
@@ -206,16 +209,16 @@ export default function App() {
 
   const legal = useMemo(() => (actor ? adapter.legalActions(state, actor) : []), [state, actor]);
 
-  // Autosave the live game after every change; clear it once the game ends.
+  // Autosave the live game after every change; once it ends, move it to the
+  // finished slot so the final scores can still be viewed later.
   const [saved, setSaved] = useState<SavedGame | null>(() => loadAutosave());
+  const [finished, setFinished] = useState<SavedGame | null>(() => loadAutosave(FINISHED_KEY));
   useEffect(() => {
     if (!started) return;
     try {
-      if (result) localStorage.removeItem(AUTOSAVE_KEY);
-      else {
-        const snap: SavedGame = { savedAt: Date.now(), config, seats, state };
-        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(snap));
-      }
+      const snap: SavedGame = { savedAt: Date.now(), config, seats, state };
+      if (result) { localStorage.removeItem(AUTOSAVE_KEY); localStorage.setItem(FINISHED_KEY, JSON.stringify(snap)); }
+      else localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(snap));
     } catch { /* storage full/blocked — playing on without autosave is fine */ }
   }, [started, state, result, config, seats]);
 
@@ -223,6 +226,12 @@ export default function App() {
     const s = loadAutosave();
     if (!s) { setSaved(null); return; }
     rng.current = new Rng(Date.now() & 0xffff); // fresh randomness; all game data lives in the saved state
+    setConfig(s.config); setSeats(s.seats); setState(s.state); setView('map'); setStarted(true);
+  }, []);
+  const viewFinished = useCallback(() => {
+    const s = loadAutosave(FINISHED_KEY);
+    if (!s) { setFinished(null); return; }
+    wasOver.current = true; // already counted when it ended — don't report the finish again
     setConfig(s.config); setSeats(s.seats); setState(s.state); setView('map'); setStarted(true);
   }, []);
 
@@ -277,18 +286,27 @@ export default function App() {
   // Back to the civilization picker. SYSTEM reads like a settings menu, so keep
   // the guard (report f60ac6cf) — but with autosave the game is recoverable, so
   // say so instead of threatening data loss.
-  const newGame = () => { if (confirm('Return to the setup screen? Your game is auto-saved — you can resume it from there.')) { setSaved(loadAutosave()); setStarted(false); } };
+  const newGame = () => { if (result || confirm('Return to the setup screen? Your game is auto-saved — you can resume it from there.')) { setSaved(loadAutosave()); setFinished(loadAutosave(FINISHED_KEY)); setStarted(false); } };
 
   // Gate AFTER all hooks (hooks must run unconditionally on every render).
+  const finishedWinners = finished ? adapter.result(finished.state)?.winners ?? [] : [];
   if (!started) return (
     <>
+      <div style={{ position: 'fixed', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 200, maxWidth: '94vw', display: 'flex', flexDirection: 'column', gap: 6 }}>
       {saved && (
-        <div style={{ position: 'fixed', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 200, maxWidth: '94vw', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', background: '#1a2f14', border: '1px solid #7fd17f', borderRadius: 8, padding: '8px 12px', boxShadow: '0 4px 18px #000c', color: '#e8f5e0', fontSize: 13 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', background: '#1a2f14', border: '1px solid #7fd17f', borderRadius: 8, padding: '8px 12px', boxShadow: '0 4px 18px #000c', color: '#e8f5e0', fontSize: 13 }}>
           <span>💾 Saved game — turn {saved.state.turn}, you are <b>{civById.get(saved.config.human)?.name ?? saved.config.human}</b> vs {saved.config.players.filter((p) => p !== saved.config.human).map((p) => civById.get(p)?.name ?? p).join(', ')}. <span style={{ color: '#a8c79a' }}>(Starting a new game replaces this save.)</span></span>
           <button className="civ-btn" onClick={resumeGame}>Resume</button>
           <button className="civ-btn" onClick={() => { clearAutosave(); setSaved(null); }}>Discard</button>
         </div>
       )}
+      {finished && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', background: '#2a2414', border: '1px solid #c79a3a', borderRadius: 8, padding: '8px 12px', boxShadow: '0 4px 18px #000c', color: '#f3e6c8', fontSize: 13 }}>
+          <span>🏁 Last finished game — turn {finished.state.turn}, you played <b>{civById.get(finished.config.human)?.name ?? finished.config.human}</b>{finishedWinners.length ? <>; won by <b>{finishedWinners.map((w) => civById.get(w)?.name ?? w).join(', ')}</b></> : ''}.</span>
+          <button className="civ-btn" onClick={viewFinished}>View final scores</button>
+        </div>
+      )}
+      </div>
       <CivSetup onStart={startGame} initial={config.human} />
     </>
   );

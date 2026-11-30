@@ -2272,13 +2272,20 @@ function NinthStackControls({ state, legal, onApply, actor }: { state: GameState
   const buys = legal.filter((a) => a.type === 'buyTradeCard') as Extract<Action, { type: 'buyTradeCard' }>[];
   const p = state.players[actor]!;
   const left = state.trade.stacks[9]?.length ?? 0;
+  // This window opens by itself, in the spot where the last button was clicked
+  // (a pillage choice, "Done building"), so a double-click answered "Don't buy"
+  // before the player saw it — and §27.51 gives no second chance that turn
+  // (report c64346fc). The buttons stay inert for a moment after it appears.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setArmed(true), 1200); return () => clearTimeout(t); }, []);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div role="alert" style={{ display: 'flex', flexDirection: 'column', gap: 6, border: '2px solid #ffd23f', borderRadius: 4, padding: 6 }}>
       <span className="civ-lbl">💰 You've collected your trade cards. You may now <b>buy from the Gold/Ivory stack</b> at 18 treasury a card — only now, before the next player draws (§27.51). Treasury: <b>{p.treasury}</b> · cards left in the stack: <b>{left}</b>. (The stack can also hold a Piracy calamity.)</span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-        {buys.map((b) => <button key={b.count} className="civ-btn" onClick={() => onApply(b)}>Buy {b.count} card{b.count === 1 ? '' : 's'} ({18 * b.count})</button>)}
-        <button className="civ-btn" onClick={() => onApply({ type: 'pass' })}>Don't buy</button>
+        {buys.map((b) => <button key={b.count} className="civ-btn" disabled={!armed} style={armed ? undefined : { opacity: 0.5 }} onClick={() => onApply(b)}>Buy {b.count} card{b.count === 1 ? '' : 's'} ({18 * b.count})</button>)}
+        <button className="civ-btn" disabled={!armed} style={armed ? undefined : { opacity: 0.5 }} onClick={() => onApply({ type: 'pass' })}>Don't buy</button>
       </div>
+      <span className="civ-lbl">This is the only chance to buy Gold/Ivory this turn — each card bought returns 18 tokens from treasury to your stock.</span>
     </div>
   );
 }
@@ -2786,10 +2793,28 @@ function TradeControls({ state, actor, onApply }: { state: GameState; actor: Pla
         const bluff: Record<string, number> = {};
         for (const [c, k] of Object.entries(got.actual)) { if (k > (said[c] ?? 0)) bluff[c] = k - (said[c] ?? 0); }
         const claimedSomething = Object.keys(face.claimed).length > 0;
+        // Who the partner has traded with since this deal — that trades happen
+        // is public, only the cards are secret (§28). A calamity passed to them
+        // may have moved on, and this was only readable in the log (report 1e27869d).
+        const dealsLog = state.log.filter((e) => e.turn === state.turn && e.kind === 'trade.complete');
+        const other = (e: typeof dealsLog[number]) => String((e.payload as { with?: string } | undefined)?.with ?? '');
+        const nth = (n.completed ?? []).filter((x) => x.a === actor || x.b === actor).slice(0, i)
+          .filter((x) => x.a === partner || x.b === partner).length;
+        const mine = dealsLog.filter((e) => (e.side === actor && other(e) === partner) || (e.side === partner && other(e) === actor))[nth];
+        const since = mine ? [...new Set(dealsLog.filter((e) => e.seq > mine.seq && (e.side === partner || other(e) === partner) && e.side !== actor && other(e) !== actor)
+          .map((e) => (e.side === partner ? other(e) : String(e.side))))] : [];
+        const passedCal = Object.keys(gave.actual).filter(isCal);
         return (
           <div key={i} className="civ-msg" style={{ padding: 6, fontSize: 12 }}>
             ✅ Trade with <b style={panelName(partner)}>{civById.get(partner)?.name}</b>: you gave {chips(gave.actual)}; you received <b>{chips(got.actual)}</b>.
             {Object.keys(bluff).length > 0 && <> <span style={{ color: '#8a3b12' }}>({civById.get(partner)?.name} {claimedSomething ? 'bluffed — the unnamed cards included' : 'left unnamed'} {chips(bluff)}{claimedSomething ? '!' : ''})</span></>}
+            {mine && (since.length > 0 || passedCal.length > 0) && (
+              <div style={{ marginTop: 2 }}>
+                ↪ Since this deal, {civById.get(partner)?.name} has {since.length > 0
+                  ? <>also traded with <b>{since.map((id) => civById.get(id)?.name ?? id).join(', ')}</b>{passedCal.length > 0 ? ` — the ${passedCal.map(cName).join(', ')} you passed may have moved on (the cards in a trade stay secret)` : ''}.</>
+                  : <>not traded with anyone else{passedCal.length > 0 ? ` — the ${passedCal.map(cName).join(', ')} you passed hasn't gone on to anyone else` : ''}.</>}
+              </div>
+            )}
           </div>
         );
       })}

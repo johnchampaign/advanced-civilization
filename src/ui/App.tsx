@@ -651,6 +651,7 @@ export function Board({ state, selected, onSelect, highlight, zoomTo, origin, mo
           // number on the map (occupied non-water areas) — and on every land area
           // while the Terrain layer is on, for planning ahead (report ba5f5637).
           const showCap = !!meta && !meta.isWater && (owners.length > 0 || !!a.city || showTerrain) && meta.sustains > 0;
+          const agriHere = showCap && !a.city && !!agricultureHolder(state, aid);
           const isHi = highlight.has(aid);
           const isSel = selected === aid;
           const isPeek = peek.has(aid);
@@ -696,7 +697,9 @@ export function Board({ state, selected, onSelect, highlight, zoomTo, origin, mo
                 // not a token/city. (Hover the area for the full breakdown.)
                 <g pointerEvents="none">
                   <rect x={an.x + an.r - 2} y={an.y - an.r - 9} width={17} height={11} rx={5} fill="#0d3a4a" stroke="#cfe8ff" strokeWidth={0.5} opacity={0.85} />
-                  <text x={an.x + an.r + 6.5} y={an.y - an.r - 0.5} textAnchor="middle" fontSize={8} fontWeight="bold" fill="#cfe8ff">≤{meta!.sustains}</text>
+                  {/* The limit that applies: one more for a nation alone here with
+                      Agriculture (§32.241), shown in green (report 4c390266). */}
+                  <text x={an.x + an.r + 6.5} y={an.y - an.r - 0.5} textAnchor="middle" fontSize={8} fontWeight="bold" fill={agriHere ? '#9be89b' : '#cfe8ff'}>≤{meta!.sustains + (agriHere ? 1 : 0)}</text>
                 </g>
               )}
               {showTerrain && meta && (() => {
@@ -768,6 +771,14 @@ function MapArtBanner({ mapArt }: { mapArt: ReturnType<typeof useMapArt> }) {
   );
 }
 
+/** The nation whose Agriculture raises this area's population limit by one: it
+ *  must hold the area alone (§32.241) — in a contested area the printed limit
+ *  stands. Null when nobody qualifies. */
+function agricultureHolder(state: GameState, aid: string): PlayerId | null {
+  const owners = Object.entries(state.areas[aid]?.tokens ?? {}).filter(([, n]) => n > 0).map(([o]) => o);
+  return owners.length === 1 && !!state.players[owners[0]!]?.advances.includes('agriculture') ? owners[0]! : null;
+}
+
 /** Hover detail card for an area — shows population limit and occupants, since
  *  token markers can cover the printed carrying-capacity number on the map. */
 function AreaTooltip({ areaId, state, zoomed }: { areaId: string; state: GameState; zoomed: boolean }) {
@@ -780,6 +791,7 @@ function AreaTooltip({ areaId, state, zoomed }: { areaId: string; state: GameSta
   const right = an.x > BOARD_VIEWBOX.w * 0.75; // flip to the left near the east edge
   const flags = [meta?.isCitySite && 'city site', meta?.isFloodplain && (FLOOD_SAFE_SITES.has(areaId) ? 'floodplain (city here is flood-safe)' : 'floodplain'), meta?.isVolcanoSite && 'volcano', meta?.isOpenSea && 'open sea'].filter(Boolean).join(' · ');
   const nameOf = (o: string) => (o === BARB ? 'Barbarians' : o === PIRATE ? 'Pirates' : civById.get(o)?.name ?? o);
+  const agri = meta && !meta.isWater ? agricultureHolder(state, areaId) : null;
   return (
     <div style={{
       position: 'absolute', left: `${(an.x / BOARD_VIEWBOX.w) * 100}%`, top: `${(an.y / BOARD_VIEWBOX.h) * 100}%`,
@@ -790,7 +802,7 @@ function AreaTooltip({ areaId, state, zoomed }: { areaId: string; state: GameSta
       maxWidth: 230, boxShadow: '0 2px 10px rgba(0,0,0,0.6)',
     }}>
       <div style={{ fontWeight: 800 }}>{meta?.name ?? areaId}</div>
-      <div style={{ fontSize: 11, opacity: 0.85 }}>{meta?.isWater ? 'Sea' : `Population limit: ${meta?.sustains ?? '?'}`}{flags && ` · ${flags}`}</div>
+      <div style={{ fontSize: 11, opacity: 0.85 }}>{meta?.isWater ? 'Sea' : `Population limit: ${meta?.sustains ?? '?'}`}{agri && meta ? ` · ${meta.sustains + 1} for ${nameOf(agri)} (Agriculture, alone here)` : ''}{flags && ` · ${flags}`}</div>
       {cityOwner && <div style={{ marginTop: 2 }}>🏛 {nameOf(cityOwner)} city</div>}
       {owners.length > 0 && (
         <div style={{ marginTop: 2, display: 'flex', flexWrap: 'wrap', gap: 6 }}>

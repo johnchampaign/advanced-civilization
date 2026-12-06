@@ -551,6 +551,25 @@ describe('heuristic AI: movement and advances (reports 341f4378 / 9b9885cd)', ()
     expect(await pick([])).toBe('coinage');
     expect(await pick(['memphis', 'tanis', 'sais'])).toBe('medicine');
   });
+  it('with three cities, buys Medicine as soon as it can, even over a new colour group', async () => {
+    // No Civics card yet, so Literacy opens a new colour group — which used to
+    // outrank everything. 120 in treasury pays for one of the two, not both.
+    const pick = async (cities: string[]) => {
+      const s = at('acquireAdvances', { thebes: 2 });
+      for (const aid of cities) s.areas[aid] = { tokens: {}, city: 'egypt' };
+      const p = s.players['egypt']!;
+      p.citiesAvailable -= cities.length;
+      const missing = ['medicine', 'literacy', 'law', 'democracy', 'philosophy'];
+      p.advances = advances.map((a) => a.id).filter((id) => !missing.includes(id) && !advances.find((a) => a.id === id)!.groups.includes('Civics'));
+      p.hand = {}; p.treasury = 120; p.stock -= 120;
+      const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
+      return action.type === 'buyAdvance' ? action.advances ?? [action.advance] : action.type;
+    };
+    expect(await pick([])).toContain('literacy');
+    expect(await pick([])).not.toContain('medicine');
+    expect(await pick(['memphis', 'tanis', 'sais'])).toContain('medicine');
+    expect(await pick(['memphis', 'tanis', 'sais'])).not.toContain('literacy');
+  });
 });
 
 describe('heuristic AI: treasury, stock and tax (report ba6a5bda)', () => {

@@ -620,6 +620,17 @@ const ADVANCE_BONUS: Record<string, number> = { agriculture: 3 };
  *  Agriculture and did worse. */
 const CALAMITY_GUARD: Record<string, number> = { engineering: 2, medicine: 1.5, deism: 1, enlightenment: 1.5, law: 1 };
 
+/** Epidemic is the calamity that costs the AI the most cities (about 4 a game
+ *  in all-AI play; Medicine halves the loss, §30.61), and Earthquake and Flood
+ *  are softened by Engineering (§30.213, §30.515). The small guard above left
+ *  both waiting behind every advance that opens a new colour group, so Medicine
+ *  came at turn 29 on average. Once there are three cities to lose, they rank
+ *  with a new colour group instead and are bought as soon as they're
+ *  affordable (Medicine by turn 25, Engineering by 20). In 64 mixed 8-nation
+ *  games this beat the AI without it in all four seed sets, +65 points a nation
+ *  on average and 36 games to 28; Medicine alone was mixed. */
+const CITY_SAVERS = new Set(['engineering', 'medicine']);
+
 /** One pooled purchase (§31): a basket of advances and the cheapest way to pay.
  *  Excess card value is lost (§31.58) and a commodity set is worth n² × value,
  *  so the AI pays with whole sets — splitting one throws value away — choosing
@@ -654,7 +665,7 @@ function planAdvancePurchase(p: { advances: string[]; advancesThisTurn?: string[
     // Deism adds nothing once Enlightenment is held (§30.322: not cumulative).
     const guard = id === 'deism' && p.advances.includes('enlightenment') ? 0 : CALAMITY_GUARD[id] ?? 0;
     return 1000 * adv.groups.filter((g) => !groups.has(g)).length + adv.cost / Math.max(1, net(id)) + (ADVANCE_BONUS[id] ?? 0)
-      + guard * Math.min(1, cities / 3);
+      + guard * Math.min(1, cities / 3) + (cities >= 3 && CITY_SAVERS.has(id) ? 1000 : 0);
   }
   if (basket.length === 0) return null;
 

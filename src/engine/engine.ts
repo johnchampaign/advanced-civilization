@@ -1442,7 +1442,7 @@ function reduceChosenCities(s: GameState, holder: PlayerId, areas: string[]): vo
 /** §4.41: the three volcanoes — Vesuvius and Etna each touch two areas, the
  *  Aegean volcano (Thera) one. (Adjacency can't distinguish the two Sicilian/
  *  mainland pairs, so the grouping is fixed here.) */
-const VOLCANO_GROUPS: readonly (readonly string[])[] = [
+export const VOLCANO_GROUPS: readonly (readonly string[])[] = [
   ['campania', 'neapolis'], // Vesuvius
   ['milazzo', 'syracus'],   // Etna
   ['thera'],                // Aegean (§4.41)
@@ -1589,7 +1589,7 @@ function startVolcano(s: GameState, holder: PlayerId, before: ReturnType<typeof 
   if (erupting.length) {
     const best = Math.max(...erupting.map((g) => volcanoDamage(s, g)));
     const tied = erupting.filter((g) => volcanoDamage(s, g) === best);
-    if (tied.length > 1) { s.pendingPick = { chooser: holder, stage: 'volcanoSite', victim: holder, count: 1, candidates: tied.map((g) => g[0]!), before, overviewBefore }; return true; }
+    if (tied.length > 1) { s.pendingPick = { chooser: holder, stage: 'volcanoSite', victim: holder, count: 1, candidates: tied.map((g) => g.find((aid) => s.areas[aid]?.city === holder) ?? g[0]!), before, overviewBefore }; return true; } // offer the area holding the victim's city, not an empty neighbour (report aeed468d)
     resolveEruption(s, holder, tied[0]!);
     return false;
   }

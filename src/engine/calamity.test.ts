@@ -695,10 +695,26 @@ describe('Flood & Volcano geography (§30.51 / §30.21)', () => {
     });
     while (s.phase === 'trade') s = adapter.applyAction(s, { type: 'pass' }, adapter.currentActor(s)!);
     expect(s.pendingPick?.stage).toBe('volcanoSite');
+    expect(s.pendingPick?.candidates).toEqual(['campania', 'milazzo']); // each volcano is offered by the area holding the victim's city
     expect(adapter.currentActor(s)).toBe('egypt'); // the primary chooses
     s = adapter.applyAction(s, { type: 'pickAreas', areas: ['campania'] }, 'egypt'); // erupt Vesuvius
     expect(s.areas['campania']?.city).toBeUndefined(); // erupted
     expect(s.areas['milazzo']?.city).toBe('egypt'); // the other volcano spared
+  });
+
+  it('Volcano tie: a two-area volcano is offered by the area holding the city, not its empty neighbour (report aeed468d)', () => {
+    const safe = land.find((a) => !['campania', 'neapolis', 'milazzo', 'syracus', 'thera'].includes(a.id))!.id;
+    let s = scenario({
+      tokens: { egypt: { [safe]: 4 } },
+      cities: { egypt: ['syracus', 'thera'] }, // Etna (via Syracus; Milazzo empty) ties with Thera
+      hands: { egypt: { 'calamity:volcano': 1 } },
+    });
+    while (s.phase === 'trade') s = adapter.applyAction(s, { type: 'pass' }, adapter.currentActor(s)!);
+    expect(s.pendingPick?.stage).toBe('volcanoSite');
+    expect(s.pendingPick?.candidates).toEqual(['syracus', 'thera']);
+    s = adapter.applyAction(s, { type: 'pickAreas', areas: ['thera'] }, 'egypt');
+    expect(s.areas['thera']?.city).toBeUndefined();
+    expect(s.areas['syracus']?.city).toBe('egypt');
   });
 
   it('volcano-site data matches the three §4.41 volcanoes (guards the engine grouping)', () => {

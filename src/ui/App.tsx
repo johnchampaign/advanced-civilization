@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { Rng, recordPlay, recordFinish } from 'digital-boardgame-framework';
-import { adapter, createGame, victoryScore, astRank, areaLimitFor, FLOOD_SAFE_SITES } from '../engine/index.js';
+import { adapter, createGame, victoryScore, astRank, areaLimitFor, FLOOD_SAFE_SITES, VOLCANO_GROUPS } from '../engine/index.js';
 import type { Action, GameState, PlayerId, CalamityEvent, CombatEvent, TradeBundle } from '../engine/index.js';
 import { advanceById, advances as ALL_ADVANCES, adjacency, areaById, astTrackFor, calamityById, civById, civilizations, commodityById, epochs, playAreas, shipNeighbors, ADVANCE_EFFECTS, CALAMITY_DESC } from '../data/index.js';
 import type { AstTrack } from '../data/index.js';
@@ -2355,7 +2355,7 @@ function PickControls({ state, legal, onApply }: { state: GameState; legal: Acti
   const ok = sel.length === need;
   const prompt = pk.stage === 'treachery' ? `Choose ${pk.chooser === pk.victim ? 'which of your cities is lost' : `which of ${nationName(pk.victim)}'s cities to seize`}`
     : pk.stage === 'floodCity' ? 'Choose which of your coastal cities the Flood takes'
-    : pk.stage === 'volcanoSite' ? 'Two volcanoes would do equal damage — choose which erupts (§30.211)'
+    : pk.stage === 'volcanoSite' ? 'Two volcanoes would do equal damage — choose which erupts; every unit in each area it touches is destroyed (§30.211)'
     : pk.stage === 'earthquakeSite' ? 'Choose which of your cities the earthquake destroys (§30.212)'
     : pk.stage === 'barbarian' ? `Barbarians have an equal-damage choice — pick where they ${pk.march?.here == null ? 'land' : 'march'} (§30.5251)`
     : pk.stage === 'taxRevolt' ? `${nationName(pk.victim)}'s cities are revolting — choose which to take over (§19.32)`
@@ -2367,7 +2367,7 @@ function PickControls({ state, legal, onApply }: { state: GameState; legal: Acti
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
         {pk.candidates.map((aid) => (
           <button key={aid} className={`civ-btn ${sel.includes(aid) ? 'on' : ''}`} style={{ fontSize: 11, borderLeft: `5px solid ${nationColor(ownerOf(aid) ?? '')}` }} {...peek(aid)} onClick={() => toggle(aid)}>
-            {sel.includes(aid) ? '✓ ' : ''}{areaById.get(aid)?.name ?? aid}{ownerOf(aid) && ownerOf(aid) !== pk.victim ? ` (${nationName(ownerOf(aid)!)})` : ''}
+            {sel.includes(aid) ? '✓ ' : ''}{pk.stage === 'volcanoSite' ? (VOLCANO_GROUPS.find((g) => g.includes(aid)) ?? [aid]).map((x) => areaById.get(x)?.name ?? x).join(' & ') : areaById.get(aid)?.name ?? aid}{ownerOf(aid) && ownerOf(aid) !== pk.victim ? ` (${nationName(ownerOf(aid)!)})` : ''}
           </button>
         ))}
       </div>

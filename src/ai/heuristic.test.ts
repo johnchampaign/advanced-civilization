@@ -570,6 +570,19 @@ describe('heuristic AI: movement and advances (reports 341f4378 / 9b9885cd)', ()
     expect(await pick(['memphis', 'tanis', 'sais'])).toContain('medicine');
     expect(await pick(['memphis', 'tanis', 'sais'])).not.toContain('literacy');
   });
+
+  it('prefers the card that gives more credit toward cards still to buy (report dbaad59a)', async () => {
+    // Metalworking costs only 60 after Pottery and Cloth Making's credit, but
+    // gives 100 toward later cards for its 80; Music gives 85 for its 60.
+    // 60 in treasury buys one.
+    const s = at('acquireAdvances', { thebes: 2 });
+    const p = s.players['egypt']!;
+    p.advances = ['mysticism', 'pottery', 'clothmaking'];
+    p.hand = {}; p.treasury = 60; p.stock -= 60;
+    const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
+    const bought = action.type === 'buyAdvance' ? action.advances ?? [action.advance] : [];
+    expect(bought).toEqual(['music']);
+  });
 });
 
 describe('heuristic AI: treasury, stock and tax (report ba6a5bda)', () => {

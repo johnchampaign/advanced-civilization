@@ -605,13 +605,15 @@ function resolveCityAssault(s: GameState, aid: string, attacker: PlayerId, rng: 
     return;
   }
   const attEng = hasEng(s, attacker), defEng = hasEng(s, defender);
+  // Neutral attackers are logged by name ("Barbarians"), not by their internal id.
+  const who = isNeutral(attacker) ? pname(s, attacker) : attacker;
   let required = 7, replacement = 6;
   if (attEng && !defEng) { required = 6; replacement = 5; }
   else if (defEng && !attEng) { required = 8; replacement = 7; }
   if (atk < required) {
     setTokens(s, aid, attacker, 0);
     returnLostToStock(s, attacker, atk);
-    log(s, 'city.storm.fail', attacker, `${attacker} could not storm ${defender}'s city in ${areaName(aid)} (needed ${required}); ${atk} tokens lost.`, { area: aid, defender, required, lost: atk });
+    log(s, 'city.storm.fail', attacker, `${who} could not storm ${defender}'s city in ${areaName(aid)} (needed ${required}); ${atk} tokens lost.`, { area: aid, defender, required, lost: atk });
     return;
   }
   // City eliminated and replaced by defending tokens from stock (§24.32).
@@ -619,7 +621,7 @@ function resolveCityAssault(s: GameState, aid: string, attacker: PlayerId, rng: 
   player(s, defender).citiesAvailable += 1;
   const place = Math.min(replacement, player(s, defender).stock);
   if (place > 0) { a.tokens[defender] = (a.tokens[defender] ?? 0) + place; player(s, defender).stock -= place; }
-  log(s, 'city.storm', attacker, `${attacker} stormed ${defender}'s city in ${areaName(aid)} (defended by ${place}).`, { area: aid, defender, defendedBy: place });
+  log(s, 'city.storm', attacker, `${who} stormed ${defender}'s city in ${areaName(aid)} (defended by ${place}).`, { area: aid, defender, defendedBy: place });
   resolveTokenCombat(s, aid, 0); // resulting fight; a city area holds no tokens
   // Consequences (§24.5) apply only to a direct attack by a player — not when a
   // city is razed by Barbarians or other neutral forces (§24.53).

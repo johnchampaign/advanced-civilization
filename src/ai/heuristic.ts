@@ -774,13 +774,29 @@ function buildBundle(cards: string[]): TradeBundle {
 /** Every card name a bundle mentions — guaranteed or merely claimed. */
 const mentioned = (b: TradeBundle) => Object.keys({ ...bundleFace(b).guaranteed, ...bundleFace(b).claimed });
 
+/** Harm a tradable calamity would do its holder, for choosing which to pass on
+ *  first: its level, or 0 if it can't hurt us — Superstition with Enlightenment
+ *  (§30.322) or Barbarian Hordes for Crete (§30.527). Keeping those is free,
+ *  so they go after any calamity that would cost us (report 0786bcf7). */
+function calamityHarm(me: { id?: string; advances?: string[] }, card: string): number {
+  const id = card.slice('calamity:'.length);
+  if (id === 'superstition' && me.advances?.includes('enlightenment')) return 0;
+  if (id === 'barbarianhordes' && me.id === 'crete') return 0;
+  return calamityById.get(id)?.level ?? 1;
+}
+
+/** The tradable calamity to slip into a bundle: the one that would hurt us most. */
+function calamityToShed(me: { id?: string; hand: Record<string, number>; advances?: string[] }): string | undefined {
+  return givable(me.hand).map(([c]) => c).filter(isTradableCal).sort((a, b) => calamityHarm(me, b) - calamityHarm(me, a))[0];
+}
+
 /** Three+ cards to give away: a tradable calamity to offload (if held) plus the
  *  cheapest spares we aren't collecting, and optionally a wanted commodity. */
-function buildGive(me: { hand: Record<string, number> }, collect: string, wantToInclude?: string, allowCollect = false, alsoWanted: string[] = [], keep: ReadonlySet<string> = new Set()): TradeBundle | null {
+function buildGive(me: { id?: string; hand: Record<string, number>; advances?: string[] }, collect: string, wantToInclude?: string, allowCollect = false, alsoWanted: string[] = [], keep: ReadonlySet<string> = new Set()): TradeBundle | null {
   const cards: string[] = [];
   const committed: Record<string, number> = {};
   const take = (c: string) => { committed[c] = (committed[c] ?? 0) + 1; cards.push(c); };
-  const cal = givable(me.hand).map(([c]) => c).find(isTradableCal);
+  const cal = calamityToShed(me);
   if (cal) take(cal);
   if (wantToInclude && !isCal(wantToInclude) && (allowCollect || wantToInclude !== collect) && (me.hand[wantToInclude] ?? 0) > (committed[wantToInclude] ?? 0)) take(wantToInclude);
   for (const c of alsoWanted) take(c);
@@ -816,16 +832,16 @@ function alternateWants(hand: Record<string, number>, give: TradeBundle, first: 
  *  + 2, from our cheapest spares — never the set we're collecting most — (and a tradable calamity, if held — it counts
  *  for nothing). The best two cards are the named, binding ones. Null if our
  *  spares can't make a fair offer. */
-function buildFairGive(me: { hand: Record<string, number> }, want: string, collect: string): TradeBundle | null {
+function buildFairGive(me: { id?: string; hand: Record<string, number>; advances?: string[] }, want: string, collect: string): TradeBundle | null {
   return buildWorthGive(me, commValue(want) + 2, new Set([want, collect]), commValue(want));
 }
 
 /** Three+ of our cheapest spares (not `exclude`, none worth more than `cap`),
  *  plus a tradable calamity if held, whose face value reaches `target`. The best
  *  two cards are the named, binding ones. Null if our spares fall short. */
-function buildWorthGive(me: { hand: Record<string, number> }, target: number, exclude: Set<string>, cap = Infinity): TradeBundle | null {
+function buildWorthGive(me: { id?: string; hand: Record<string, number>; advances?: string[] }, target: number, exclude: Set<string>, cap = Infinity): TradeBundle | null {
   const cards: string[] = [];
-  const cal = givable(me.hand).map(([c]) => c).find(isTradableCal);
+  const cal = calamityToShed(me);
   if (cal) cards.push(cal);
   let worth = 0;
   for (const c of cheapCommodities(me.hand, exclude)) {

@@ -46,6 +46,28 @@ describe('AI trade negotiation (open-offer board)', () => {
     expect(s.players['egypt']!.hand['salt']! + s.players['babylon']!.hand['iron']!).toBeGreaterThan(6);
   });
 
+  it('passes on the calamity that would hurt it, not one that cannot (report 0786bcf7)', async () => {
+    // Crete is immune to Barbarian Hordes (§30.527); Enlightenment nullifies
+    // Superstition (§30.322). The harmless one comes first in hand, so picking
+    // the first calamity found would slip that one into the bundle.
+    const shed = async (nation: PlayerId, harmless: string, harmful: string, advances: string[] = []) => {
+      const s = createGame({ players: [nation, 'babylon'], seed: 1, maxTurns: 60 });
+      s.players[nation]!.hand = { [`calamity:${harmless}`]: 1, [`calamity:${harmful}`]: 1, salt: 3, ochre: 2, hides: 2, wine: 1 };
+      s.players[nation]!.advances = advances;
+      s.phase = 'trade'; s.activeOrder = [nation, 'babylon']; s.actedThisPhase = [];
+      s.negotiation = { turnPointer: 0, passStreak: 0, actions: 0, nextOfferId: 0, offers: [], completed: [] };
+      const action = await ai.selectAction({ state: s, actor: nation, adapter, rng: new Rng(1) });
+      expect(action.type).toBe('postOffer');
+      return action.type === 'postOffer' ? Object.keys(action.give.actual) : [];
+    };
+    const crete = await shed('crete', 'barbarianhordes', 'epidemic');
+    expect(crete).toContain('calamity:epidemic');
+    expect(crete).not.toContain('calamity:barbarianhordes');
+    const egypt = await shed('egypt', 'superstition', 'civildisorder', ['enlightenment']);
+    expect(egypt).toContain('calamity:civildisorder');
+    expect(egypt).not.toContain('calamity:superstition');
+  });
+
   it('posts an offer even with no visible willing partner (multiplayer-fair, blind)', async () => {
     const s = tradeState({ egypt: { salt: 3, iron: 2, ochre: 1 }, babylon: {} });
     const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });

@@ -2121,13 +2121,22 @@ function CivilWarControls({ state, legal, onApply }: { state: GameState; legal: 
   const total = Object.values(tok).reduce((t, n) => t + n, 0) + cities.length * 5;
   const ok = civilWarSelectionOk(total, target, Object.values(tokensAvail).reduce((t, n) => t + n, 0), citiesAvail.length);
   const setT = (aid: string, max: number, d: number) => setTok((s) => ({ ...s, [aid]: Math.max(0, Math.min(max, (s[aid] ?? 0) + d)) }));
+  // What the second faction will hold once this selection is made (§30.413).
+  const restPts = Math.max(0, Object.values(tokensAvail).reduce((t, n) => t + n, 0) + citiesAvail.length * 5 - target);
   const sugg = legal.find((x) => x.type === 'civilWarSelect') as Extract<Action, { type: 'civilWarSelect' }> | undefined;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <span className="civ-lbl">⚔ Civil War (§30.41){victimSelect ? '' : ` — you are ${nationName(cw.beneficiary)}, the beneficiary`}</span>
       <span className="civ-lbl">{victimSelect
         ? <>Select <b style={CW_BIG}>{target}</b> unit points of your own to form the first faction (§30.4121). Keep your weakest here — you'll choose which faction to keep at the end.</>
-        : <>Seize <b style={CW_BIG}>{target}</b> of <b style={panelName(cw.victim)}>{nationName(cw.victim)}</b>'s units to complete the first faction (§30.4123) — take their strongest.</>}</span>
+        : <>Choose <b style={CW_BIG}>{target}</b> of <b style={panelName(cw.victim)}>{nationName(cw.victim)}</b>'s unit points to complete the first faction (§30.4123).</>}</span>
+      {/* The beneficiary's picks are not what it annexes: the victim keeps either
+          faction and the beneficiary gets the other (report 49f4b91c). */}
+      {!victimSelect && (
+        <span className="civ-lbl" style={{ color: '#5a3410' }}>
+          You are <b>not</b> taking these units yet. <b style={panelName(cw.victim)}>{nationName(cw.victim)}</b> then chooses which faction to keep — the first ({fpts(cw.faction1) + target} pts, including your picks) or the second (everything else, {restPts} pts) — and you annex the <b>other</b> one (§30.415).
+        </span>
+      )}
       {/* Units the victim already put into the first faction aren't listed below;
           say what they were so a missing city isn't a mystery (report 7e1ef278). */}
       {!victimSelect && fpts(cw.faction1) > 0 && (

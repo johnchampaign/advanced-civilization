@@ -815,18 +815,6 @@ function wantsByGain(hand: Record<string, number>): string[] {
   return Object.keys(hand).filter((c) => !isCal(c) && (hand[c] ?? 0) > 0).sort((a, b) => gain(b) - gain(a));
 }
 
-/** Other cards we'd take instead of `first` on an offer of `give`, as a player
- *  at the table would ("Oil... or Salt, then"): ones we'd like about as much, that
- *  the offer also pays fairly for and doesn't itself mention. */
-function alternateWants(hand: Record<string, number>, give: TradeBundle, first: string): string[] {
-  const gain = (c: string) => commoditySetValue(c, (hand[c] ?? 0) + 1) - commoditySetValue(c, hand[c] ?? 0);
-  const worth = Object.entries(give.actual).reduce((t, [c, k]) => t + (isCal(c) ? 0 : commValue(c) * k), 0);
-  const named = mentioned(give);
-  return wantsByGain(hand)
-    .filter((w) => w !== first && !named.includes(w) && 2 * gain(w) >= gain(first) && commValue(w) + 2 <= worth)
-    .slice(0, AI_ALTERNATE_WANTS);
-}
-
 /** A bundle to post when asking for `want`, worth at least what we ask in return:
  *  the answer is `want` plus two more cards, so we offer face value ≥ its value
  *  + 2, from our cheapest spares — never the set we're collecting most — (and a tradable calamity, if held — it counts
@@ -926,8 +914,17 @@ function mayReturnOurCalamity(state: GameState, actor: PlayerId, partner: Player
   });
 }
 
-/** Cards a computer player's offer may name beyond the one it wants most. */
-const AI_ALTERNATE_WANTS = 2;
+/** Most cards a computer player's offer may give. An offer naming several wanted
+ *  cards, paid for with a pile of seven or nine spares, let a human answer with
+ *  the cheapest wanted card and take the pile (Mike Scott's 6-nation study:
+ *  Egypt once gave nine cards for three Cloth and a calamity). So each offer
+ *  asks for one card and gives at most four; if a fair offer for the card it
+ *  wants most needs more, it asks for the next one instead. In 64 mixed
+ *  8-nation games this beat the AI without it in all four seed sets, +232
+ *  points a nation on average and 44 games to 20; capping the size but still
+ *  naming alternates did less well (+179). This replaces the alternates added
+ *  for report c53fa825. */
+const AI_OFFER_MAX_CARDS = 4;
 
 /** Offers a computer player posts per trade phase before it only answers others'. */
 const AI_OFFERS_PER_PHASE = 3;
@@ -963,7 +960,7 @@ function planTradeTurn(state: GameState, actor: PlayerId, _rng: { pick<T>(a: rea
   if (!mine && (n.posted?.[actor] ?? 0) < AI_OFFERS_PER_PHASE && totalGivable(me.hand) >= 3) {
     for (const want of wantsByGain(me.hand)) {
       const give = buildFairGive(me, want, myWant ?? want);
-      if (give) return { type: 'postOffer', give, wants: [want, ...alternateWants(me.hand, give, want)] };
+      if (give && Object.values(give.actual).reduce((t, k) => t + k, 0) <= AI_OFFER_MAX_CARDS) return { type: 'postOffer', give, wants: [want] };
     }
     // No fair offer, but a calamity to offload: still put up the cheap bundle —
     // asking for the cheapest commodity it doesn't already mention, so it reads

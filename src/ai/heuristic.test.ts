@@ -74,28 +74,29 @@ describe('AI trade negotiation (open-offer board)', () => {
     expect(action.type).toBe('postOffer'); // blind — it doesn't peek at babylon's empty hand
   });
 
-  it('offers fair value when it asks for a valuable card (report 257661f3)', async () => {
-    // egypt collects gold; three ochre (3 points) for a 9-point card is a
-    // lowball, so it names its better spares and offers ≥ 11 points.
+  it('offers fair value for what it asks, in four cards at most (reports 257661f3, 66c06b5c)', async () => {
+    // egypt collects gold, but paying a fair 11 for it from these spares takes
+    // seven cards — the pile a human could take for one cheap card. So it asks
+    // for something its spares can pay for fairly in four cards or fewer.
     const s = tradeState({ egypt: { gold: 2, ochre: 3, hides: 2, wine: 1, salt: 1 }, babylon: {} });
     const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
     expect(action.type).toBe('postOffer');
     if (action.type !== 'postOffer') return;
-    expect(action.wants).toEqual(['gold']);
-    const worth = Object.entries(action.give.actual).reduce((t, [c, k]) => t + k * ({ ochre: 1, hides: 1, salt: 3, wine: 5 } as Record<string, number>)[c]!, 0);
-    expect(worth).toBeGreaterThanOrEqual(11);
-    expect(action.give.declared['wine']).toBe(1); // the best card is named (binding)
+    expect(action.wants).toHaveLength(1);
+    expect(action.wants).not.toEqual(['gold']);
+    expect(action.give.count).toBeLessThanOrEqual(4);
+    const worth = Object.entries(action.give.actual).reduce((t, [c, k]) => t + k * (commodityById.get(c)?.value ?? 0), 0);
+    expect(worth).toBeGreaterThanOrEqual((commodityById.get(action.wants[0]!)?.value ?? 0) + 2); // still fair
   });
 
-  it('names other cards it would take as well as its favourite (report c53fa825)', async () => {
-    // Its favourite and a card it likes nearly as much; hides would barely help.
-    const s = tradeState({ egypt: { spices: 1, oil: 1, grain: 2, wine: 1, cloth: 1, ochre: 3, hides: 1 }, babylon: {} });
+  it('still asks for a valuable card when a few good spares pay for it fairly', async () => {
+    const s = tradeState({ egypt: { gold: 2, wine: 1, salt: 2, ochre: 1 }, babylon: {} });
     const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
     expect(action.type).toBe('postOffer');
     if (action.type !== 'postOffer') return;
-    expect(action.wants.length).toBeGreaterThan(1);
-    expect(action.wants).not.toContain('hides');
-    for (const w of action.wants) expect(action.give.actual[w] ?? 0).toBe(0);
+    expect(action.wants).toEqual(['gold']);
+    expect(action.give.count).toBeLessThanOrEqual(4);
+    expect(action.give.declared['wine']).toBe(1); // the best card is named (binding)
   });
 
   it('answers with both cards when an offer pays for both (report 59c76b15)', async () => {

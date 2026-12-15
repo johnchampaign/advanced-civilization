@@ -593,6 +593,25 @@ describe('heuristic AI: movement and advances (reports 341f4378 / 9b9885cd)', ()
     expect(await pick(['memphis', 'tanis', 'sais'])).toContain('medicine');
     expect(await pick(['memphis', 'tanis', 'sais'])).not.toContain('literacy');
   });
+  it('buys the colour group the next epoch needs before Medicine (report ba3b47b6)', async () => {
+    // Egypt's Early Iron Age starts at space 10 and needs all five groups
+    // (§33.2). One space short of it with no Civics card, a turn spent on
+    // Medicine is a turn frozen; further back, Medicine still comes first.
+    const pick = async (astSpace: number) => {
+      const s = at('acquireAdvances', { thebes: 2 });
+      for (const aid of ['memphis', 'tanis', 'sais']) s.areas[aid] = { tokens: {}, city: 'egypt' };
+      const p = s.players['egypt']!;
+      p.citiesAvailable -= 3;
+      p.epoch = 'lateBronze'; p.astSpace = astSpace;
+      const missing = ['medicine', 'literacy', 'law', 'democracy', 'philosophy'];
+      p.advances = advances.map((a) => a.id).filter((id) => !missing.includes(id) && !advances.find((a) => a.id === id)!.groups.includes('Civics'));
+      p.hand = {}; p.treasury = 120; p.stock -= 120;
+      const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
+      return action.type === 'buyAdvance' ? action.advances ?? [action.advance] : action.type;
+    };
+    expect(await pick(9)).toEqual(['literacy']);
+    expect(await pick(7)).toContain('medicine');
+  });
 
   it('prefers the card that gives more credit toward cards still to buy (report dbaad59a)', async () => {
     // Metalworking costs only 60 after Pottery and Cloth Making's credit, but

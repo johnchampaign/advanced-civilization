@@ -16,7 +16,7 @@
 // (the trade planner proposes blind, never inspecting opponents' cards).
 
 import type { PlayerController, ControllerContext } from 'digital-boardgame-framework';
-import { advanceById, areaById, calamityById, civById, commodityById } from '../data/index.js';
+import { advanceById, areaById, astTrackFor, calamityById, civById, commodityById, epochs } from '../data/index.js';
 import { bundleFace, cardGroupsHeld, cityCount, citySiteIn, commoditySetValue, creditTowards, handValue, landNeighbors, navalDestinations, neighbors, populationCount } from '../engine/helpers.js';
 import { areaLimitFor, FLOOD_SAFE_SITES } from '../engine/engine.js';
 import type { Action, GameState, PendingUnitLoss, PlayerId, TradeBundle } from '../engine/types.js';
@@ -24,7 +24,7 @@ import type { Action, GameState, PendingUnitLoss, PlayerId, TradeBundle } from '
 export class HeuristicAI implements PlayerController<GameState, Action, PlayerId> {
   /** `aggressive: false` turns off attacking rivals and `defensive: false`
    *  defending cities (both kept for comparison runs). */
-  constructor(private readonly opts: { aggressive?: boolean; defensive?: boolean } = {}) {}
+  constructor(private readonly opts: { aggressive?: boolean; defensive?: boolean; epochFirst?: boolean } = {}) {}
 
   async selectAction(ctx: ControllerContext<GameState, Action, PlayerId>): Promise<Action> {
     const { state, actor, adapter } = ctx;
@@ -111,7 +111,8 @@ export class HeuristicAI implements PlayerController<GameState, Action, PlayerId
         // means revolting cities, handed to a rival (§19.31-.32).
         const me = state.players[actor]!;
         const taxShort = Math.max(0, 2 * cityCount(state, actor) - me.stock);
-        return planAdvancePurchase(me, buys.map((b) => b.advance ?? b.advances?.[0] ?? ''), taxShort, cityCount(state, actor)) ?? buys[0]!;
+        const groupsShort = this.opts.epochFirst !== false && epochGroupsShort(actor, me);
+        return planAdvancePurchase(me, buys.map((b) => b.advance ?? b.advances?.[0] ?? ''), taxShort, cityCount(state, actor), groupsShort) ?? buys[0]!;
       }
       case 'shipConstruction': {
         // §22.3: every ship costs upkeep each turn, so decline it (scrap) for a
@@ -648,11 +649,33 @@ function creditGivenRatio(id: string, owned: string[]): number {
   return given / Math.max(1, advanceById.get(id)?.cost ?? 1);
 }
 
+/** A new colour group outranks everything, Medicine and Engineering included,
+ *  while the A.S.T. marker stands at the edge of an epoch that needs more
+ *  groups than the nation holds (§33.2): each turn spent frozen there is a
+ *  space, 100 points, lost for good. In report ba3b47b6 Crete sat seven turns
+ *  short of Civics and bought Engineering, then Medicine, with Literacy
+ *  affordable both times. */
+const EPOCH_GROUP_WEIGHT = 3000;
+
+/** True when the player's next A.S.T. space opens an epoch whose colour-group
+ *  entry requirement it doesn't meet yet (§33.2): buying now, before the A.S.T.
+ *  step, avoids the freeze. In 64 mixed 8-nation games this beat the AI without
+ *  it in all four seed sets, +30 points a nation on average and 38 games to 26;
+ *  starting three spaces early did no better. */
+function epochGroupsShort(actor: string, p: { advances: string[]; astSpace: number; epoch: string }): boolean {
+  const i = epochs.findIndex((e) => e.id === p.epoch);
+  const next = epochs[i + 1];
+  if (!next?.requirements.cardGroups) return false;
+  const start = (astTrackFor(actor).epochStart as Record<string, number>)[next.id];
+  if (start === undefined || start - p.astSpace > 1) return false;
+  return cardGroupsHeld(p.advances).size < next.requirements.cardGroups;
+}
+
 /** One pooled purchase (§31): a basket of advances and the cheapest way to pay.
  *  Excess card value is lost (§31.58) and a commodity set is worth n² × value,
  *  so the AI pays with whole sets — splitting one throws value away — choosing
  *  the sets that overpay least, and makes up the rest exactly from treasury. */
-function planAdvancePurchase(p: { advances: string[]; advancesThisTurn?: string[]; hand: Record<string, number>; treasury: number; grainLockedThisTurn?: number }, candidates: string[], taxShort = 0, cities = 0): Action | null {
+function planAdvancePurchase(p: { advances: string[]; advancesThisTurn?: string[]; hand: Record<string, number>; treasury: number; grainLockedThisTurn?: number }, candidates: string[], taxShort = 0, cities = 0, groupsShort = false): Action | null {
   // Spendable cards: commodities only, minus Grain locked against Famine (§30.312).
   const hand: Record<string, number> = {};
   for (const [c, n] of Object.entries(p.hand)) if (!isCal(c) && n > 0) hand[c] = n;
@@ -681,7 +704,7 @@ function planAdvancePurchase(p: { advances: string[]; advancesThisTurn?: string[
     const adv = advanceById.get(id)!;
     // Deism adds nothing once Enlightenment is held (§30.322: not cumulative).
     const guard = id === 'deism' && p.advances.includes('enlightenment') ? 0 : CALAMITY_GUARD[id] ?? 0;
-    return 1000 * adv.groups.filter((g) => !groups.has(g)).length + adv.cost / Math.max(1, net(id)) + (ADVANCE_BONUS[id] ?? 0)
+    return (groupsShort ? EPOCH_GROUP_WEIGHT : 1000) * adv.groups.filter((g) => !groups.has(g)).length + adv.cost / Math.max(1, net(id)) + (ADVANCE_BONUS[id] ?? 0)
       + guard * Math.min(1, cities / 3) + (cities >= 3 && CITY_SAVERS.has(id) ? 1000 : 0)
       + CREDIT_GIVEN_WEIGHT * creditGivenRatio(id, p.advances);
   }

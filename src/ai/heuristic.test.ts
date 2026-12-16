@@ -68,6 +68,23 @@ describe('AI trade negotiation (open-offer board)', () => {
     expect(egypt).not.toContain('calamity:superstition');
   });
 
+  it("doesn't claim a hidden calamity is the very card it asks for (report dc441634)", async () => {
+    // Babylon's turn-22 hand: it offered 3 Hides "and an Ochre" for an Ochre.
+    const s = tradeState({ egypt: {}, babylon: { hides: 4, papyrus: 2, ochre: 1, timber: 1, oil: 1, cloth: 1, silver: 1, gems: 1, ivory: 1, 'calamity:civildisorder': 1 } });
+    s.negotiation.turnPointer = 1;
+    const action = await ai.selectAction({ state: s, actor: 'babylon', adapter, rng: new Rng(1) });
+    expect(action.type).toBe('postOffer');
+    if (action.type !== 'postOffer') return;
+    expect(action.wants).toEqual(['ochre']);
+    expect(action.give.actual['calamity:civildisorder']).toBe(1);
+    const claimed = Object.keys(action.give.claimed ?? {});
+    expect(claimed.length).toBeGreaterThan(0);
+    for (const c of claimed) {
+      expect(action.wants).not.toContain(c);
+      expect(action.give.actual[c] ?? 0).toBeGreaterThan(0); // one more of a card it really gives
+    }
+  });
+
   it('posts an offer even with no visible willing partner (multiplayer-fair, blind)', async () => {
     const s = tradeState({ egypt: { salt: 3, iron: 2, ochre: 1 }, babylon: {} });
     const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
@@ -611,6 +628,23 @@ describe('heuristic AI: movement and advances (reports 341f4378 / 9b9885cd)', ()
     };
     expect(await pick(9)).toEqual(['literacy']);
     expect(await pick(7)).toContain('medicine');
+  });
+
+  it('saves up for the missing colour group instead of buying one it has (report 6175053d)', async () => {
+    // Assyria on turn 23: frozen at space 9 with no Civics card, about 8 short
+    // of Literacy (80 after credits), it bought Deism (65) instead.
+    const pick = async (treasury: number) => {
+      const s = createGame({ players: ['assyria', 'babylon'], seed: 1, maxTurns: 60 });
+      s.phase = 'acquireAdvances'; s.activeOrder = ['assyria', 'babylon']; s.actedThisPhase = [];
+      for (const aid of ['memphis', 'tanis', 'sais', 'thebes']) s.areas[aid] = { tokens: {}, city: 'assyria' };
+      const p = s.players['assyria']!;
+      p.epoch = 'lateBronze'; p.astSpace = 9; p.hand = {}; p.treasury = treasury; p.stock = 30;
+      p.advances = ['mysticism', 'pottery', 'clothmaking', 'astronomy', 'music', 'agriculture', 'metalworking', 'drama'];
+      const action = await ai.selectAction({ state: s, actor: 'assyria', adapter, rng: new Rng(1) });
+      return action.type === 'buyAdvance' ? action.advances ?? [action.advance] : action.type;
+    };
+    expect(await pick(72)).toBe('pass');
+    expect(await pick(80)).toEqual(['literacy']);
   });
 
   it('prefers the card that gives more credit toward cards still to buy (report dbaad59a)', async () => {

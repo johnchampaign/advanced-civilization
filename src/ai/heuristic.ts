@@ -24,7 +24,7 @@ import type { Action, GameState, PendingUnitLoss, PlayerId, TradeBundle } from '
 export class HeuristicAI implements PlayerController<GameState, Action, PlayerId> {
   /** `aggressive: false` turns off attacking rivals and `defensive: false`
    *  defending cities (both kept for comparison runs). */
-  constructor(private readonly opts: { aggressive?: boolean; defensive?: boolean; epochFirst?: boolean } = {}) {}
+  constructor(private readonly opts: { aggressive?: boolean; defensive?: boolean; epochFirst?: boolean; saveForGroup?: boolean } = {}) {}
 
   async selectAction(ctx: ControllerContext<GameState, Action, PlayerId>): Promise<Action> {
     const { state, actor, adapter } = ctx;
@@ -112,6 +112,7 @@ export class HeuristicAI implements PlayerController<GameState, Action, PlayerId
         const me = state.players[actor]!;
         const taxShort = Math.max(0, 2 * cityCount(state, actor) - me.stock);
         const groupsShort = this.opts.epochFirst !== false && epochGroupsShort(actor, me);
+        if (this.opts.saveForGroup !== false && groupsShort && taxShort === 0 && savingForGroup(me, cityCount(state, actor))) return { type: 'pass' };
         return planAdvancePurchase(me, buys.map((b) => b.advance ?? b.advances?.[0] ?? ''), taxShort, cityCount(state, actor), groupsShort) ?? buys[0]!;
       }
       case 'shipConstruction': {
@@ -671,6 +672,30 @@ function epochGroupsShort(actor: string, p: { advances: string[]; astSpace: numb
   return cardGroupsHeld(p.advances).size < next.requirements.cardGroups;
 }
 
+/** Most points short of a missing colour group's cheapest card that are worth
+ *  waiting a turn for. */
+const SAVE_FOR_GROUP_GAP = 30;
+
+/** True when a nation held up at an epoch for want of a colour group (see
+ *  epochGroupsShort) can't buy that colour now but is within SAVE_FOR_GROUP_GAP
+ *  of it: better to keep the cards than spend them on a colour it already has.
+ *  In report 6175053d Assyria, frozen without a Civics card, was about 8 points
+ *  short of Literacy, bought Deism, and was still frozen turns later. In 64
+ *  mixed 8-nation games this beat the AI without it in all four seed sets, +89
+ *  points a nation on average and 38 games to 26. */
+function savingForGroup(p: { advances: string[]; advancesThisTurn?: string[]; hand: Record<string, number>; treasury: number; grainLockedThisTurn?: number }, cities: number): boolean {
+  if (cities < 3) return false;
+  const groups = cardGroupsHeld(p.advances);
+  const eligible = p.advances.filter((a) => !(p.advancesThisTurn ?? []).includes(a));
+  const hand = Object.fromEntries(Object.entries(p.hand).filter(([c, n]) => !isCal(c) && n > 0));
+  if (hand['grain']) hand['grain'] -= p.grainLockedThisTurn ?? 0;
+  const budget = handValue(hand) + p.treasury;
+  const price = Math.min(...[...advanceById.values()]
+    .filter((a) => !p.advances.includes(a.id) && (a.prerequisites ?? []).every((x) => eligible.includes(x)) && a.groups.some((g) => !groups.has(g)))
+    .map((a) => Math.max(0, a.cost - creditTowards(eligible, a.id))));
+  return budget < price && price - budget <= SAVE_FOR_GROUP_GAP;
+}
+
 /** One pooled purchase (§31): a basket of advances and the cheapest way to pay.
  *  Excess card value is lost (§31.58) and a commodity set is worth n² × value,
  *  so the AI pays with whole sets — splitting one throws value away — choosing
@@ -779,16 +804,21 @@ function cheapCommodities(hand: Record<string, number>, except: Set<string>): st
 /** Build a §28.3 bundle from a list of card ids: an honest count, two real
  *  commodities NAMED (binding), and claims about the rest — truthful for
  *  commodities, while a slipped-in calamity is claimed as 'ochre' so opponents
- *  don't see it (claims are non-binding, so that bluff is legal). */
-function buildBundle(cards: string[]): TradeBundle {
+ *  don't see it (claims are non-binding, so that bluff is legal). An offer that
+ *  asks for Ochre (`want`) claims one more of its cheapest real card instead:
+ *  "3 Hides and an Ochre" for an Ochre gave the calamity away (report dc441634).
+ *  Doing that in every bundle lost 24 games to 40 against claiming Ochre. */
+function buildBundle(cards: string[], want?: string): TradeBundle {
   const actual: Record<string, number> = {};
   const declared: Record<string, number> = {};
   const claimed: Record<string, number> = {};
   let named = 0;
+  const cheapest = cards.filter((c) => !isCal(c)).sort((a, b) => commValue(a) - commValue(b))[0];
+  const bluff = want === 'ochre' && cheapest ? cheapest : 'ochre';
   for (const c of cards) {
     actual[c] = (actual[c] ?? 0) + 1;
     if (!isCal(c) && named < 2) { declared[c] = (declared[c] ?? 0) + 1; named += 1; continue; }
-    const name = isCal(c) ? 'ochre' : c;
+    const name = isCal(c) ? bluff : c;
     claimed[name] = (claimed[name] ?? 0) + 1;
   }
   return { actual, declared, count: cards.length, claimed };
@@ -844,13 +874,13 @@ function wantsByGain(hand: Record<string, number>): string[] {
  *  for nothing). The best two cards are the named, binding ones. Null if our
  *  spares can't make a fair offer. */
 function buildFairGive(me: { id?: string; hand: Record<string, number>; advances?: string[] }, want: string, collect: string): TradeBundle | null {
-  return buildWorthGive(me, commValue(want) + 2, new Set([want, collect]), commValue(want));
+  return buildWorthGive(me, commValue(want) + 2, new Set([want, collect]), commValue(want), want);
 }
 
 /** Three+ of our cheapest spares (not `exclude`, none worth more than `cap`),
  *  plus a tradable calamity if held, whose face value reaches `target`. The best
  *  two cards are the named, binding ones. Null if our spares fall short. */
-function buildWorthGive(me: { id?: string; hand: Record<string, number>; advances?: string[] }, target: number, exclude: Set<string>, cap = Infinity): TradeBundle | null {
+function buildWorthGive(me: { id?: string; hand: Record<string, number>; advances?: string[] }, target: number, exclude: Set<string>, cap = Infinity, want?: string): TradeBundle | null {
   const cards: string[] = [];
   const cal = calamityToShed(me);
   if (cal) cards.push(cal);
@@ -862,7 +892,7 @@ function buildWorthGive(me: { id?: string; hand: Record<string, number>; advance
     worth += commValue(c);
   }
   if (worth < target || cards.length < 3 || cards.filter((c) => !isCal(c)).length < 2) return null;
-  return buildBundle(cards.sort((a, b) => commValue(b) - commValue(a)));
+  return buildBundle(cards.sort((a, b) => commValue(b) - commValue(a)), want);
 }
 
 /** Face value of an offer's NAMED (binding) commodity cards. */

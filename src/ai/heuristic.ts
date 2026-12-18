@@ -876,20 +876,34 @@ function cheapCommodities(hand: Record<string, number>, except: Set<string>): st
   return out.sort((a, b) => commValue(a) - commValue(b));
 }
 
+/** What a slipped-in calamity is claimed to be (claims are non-binding, so the
+ *  bluff is legal): the card an honest bundle would have held in its place — our
+ *  next-cheapest spare, if it's no better than the named cards — else the
+ *  cheapest commodity the bundle doesn't name. Never the card we ask for: "3
+ *  Hides and an Ochre" for an Ochre gave the calamity away (report dc441634).
+ *  Always claiming Ochre gave it away too: in AI games 58% of Ochre claims hid
+ *  a calamity, and an offer without one almost never did (report 03bd5aec).
+ *  This way no claim points to a calamity much more than the 40% base rate. */
+function calamityCover(cards: string[], hand: Record<string, number>, want?: string): string {
+  const named = cards.filter((c) => !isCal(c)).slice(0, 2);
+  const used: Record<string, number> = {};
+  for (const c of cards) used[c] = (used[c] ?? 0) + 1;
+  const next = Object.keys(hand)
+    .filter((c) => !isCal(c) && c !== want && (hand[c] ?? 0) > (used[c] ?? 0))
+    .sort((a, b) => commValue(a) - commValue(b))[0];
+  if (next && commValue(next) <= Math.min(...named.map(commValue))) return next;
+  return [...commodityById.values()].sort((a, b) => a.value - b.value).find((c) => !named.includes(c.id) && c.id !== want)?.id ?? 'ochre';
+}
+
 /** Build a §28.3 bundle from a list of card ids: an honest count, two real
  *  commodities NAMED (binding), and claims about the rest — truthful for
- *  commodities, while a slipped-in calamity is claimed as 'ochre' so opponents
- *  don't see it (claims are non-binding, so that bluff is legal). An offer that
- *  asks for Ochre (`want`) claims one more of its cheapest real card instead:
- *  "3 Hides and an Ochre" for an Ochre gave the calamity away (report dc441634).
- *  Doing that in every bundle lost 24 games to 40 against claiming Ochre. */
-function buildBundle(cards: string[], want?: string): TradeBundle {
+ *  commodities, while a slipped-in calamity is claimed as calamityCover. */
+function buildBundle(cards: string[], hand: Record<string, number>, want?: string): TradeBundle {
   const actual: Record<string, number> = {};
   const declared: Record<string, number> = {};
   const claimed: Record<string, number> = {};
   let named = 0;
-  const cheapest = cards.filter((c) => !isCal(c)).sort((a, b) => commValue(a) - commValue(b))[0];
-  const bluff = want === 'ochre' && cheapest ? cheapest : 'ochre';
+  const bluff = calamityCover(cards, hand, want);
   for (const c of cards) {
     actual[c] = (actual[c] ?? 0) + 1;
     if (!isCal(c) && named < 2) { declared[c] = (declared[c] ?? 0) + 1; named += 1; continue; }
@@ -901,6 +915,10 @@ function buildBundle(cards: string[], want?: string): TradeBundle {
 
 /** Every card name a bundle mentions — guaranteed or merely claimed. */
 const mentioned = (b: TradeBundle) => Object.keys({ ...bundleFace(b).guaranteed, ...bundleFace(b).claimed });
+/** The cards a bundle NAMES (binding). Choosing which offers and replies to take
+ *  up by their claims too made bluffs pay: an Ochre claim drew everyone holding
+ *  Ochre, and that's where the hidden calamities were (report 03bd5aec). */
+const namedIn = (b: TradeBundle) => Object.keys(bundleFace(b).guaranteed);
 
 /** Harm a tradable calamity would do its holder, for choosing which to pass on
  *  first: its level, or 0 if it can't hurt us — Superstition with Enlightenment
@@ -934,7 +952,7 @@ function buildGive(me: { id?: string; hand: Record<string, number>; advances?: s
     take(c);
   }
   if (cards.length < 3 || cards.filter((c) => !isCal(c)).length < 2) return null; // need ≥3 & ≥2 truthful
-  return buildBundle(cards);
+  return buildBundle(cards, me.hand);
 }
 
 /** Commodities we'd like more of, best set-value gain first (see topCommodity). */
@@ -967,7 +985,7 @@ function buildWorthGive(me: { id?: string; hand: Record<string, number>; advance
     worth += commValue(c);
   }
   if (worth < target || cards.length < 3 || cards.filter((c) => !isCal(c)).length < 2) return null;
-  return buildBundle(cards.sort((a, b) => commValue(b) - commValue(a)), want);
+  return buildBundle(cards.sort((a, b) => commValue(b) - commValue(a)), me.hand, want);
 }
 
 /** Face value of an offer's NAMED (binding) commodity cards. */
@@ -1076,7 +1094,7 @@ function planTradeTurn(state: GameState, actor: PlayerId, _rng: { pick<T>(a: rea
     const fair = (r: { give: TradeBundle }) =>
       mine.wants.some((w) => (bundleFace(r.give).guaranteed[w] ?? 0) > 0) || guaranteedWorth(r.give) >= guaranteedWorth(mine.give);
     const ok = mine.responses.filter((r) => fair(r) && dealPaysUs(me.hand, mine.give, r.give) && !mayReturnOurCalamity(state, actor, r.from, r.give));
-    const good = ok.find((r) => mentioned(r.give).some((c) => !isCal(c) && (mine.wants.includes(c) || (me.hand[c] ?? 0) >= 1))) ?? ok[0];
+    const good = ok.find((r) => namedIn(r.give).some((c) => !isCal(c) && (mine.wants.includes(c) || (me.hand[c] ?? 0) >= 1))) ?? ok[0];
     if (good) return { type: 'acceptResponse', offerId: mine.id, responder: good.from };
   }
 
@@ -1113,7 +1131,7 @@ function planTradeTurn(state: GameState, actor: PlayerId, _rng: { pick<T>(a: rea
   for (const o of byFewestReplies) {
     if (o.from === actor || o.responses.some((r) => r.from === actor)) continue;
     if (mayReturnOurCalamity(state, actor, o.from, o.give)) continue;
-    const grows = mentioned(o.give).some((c) => !isCal(c) && (me.hand[c] ?? 0) >= 1);
+    const grows = namedIn(o.give).some((c) => !isCal(c) && (me.hand[c] ?? 0) >= 1);
     // A wanted card we'll part with even if it's one we're collecting, when the
     // offer's named cards are worth more to us than it is (so asking for a good
     // card with a fair offer gets a real answer, not just ochre and hides).

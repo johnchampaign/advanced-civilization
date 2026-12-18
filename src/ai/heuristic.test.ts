@@ -79,10 +79,48 @@ describe('AI trade negotiation (open-offer board)', () => {
     expect(action.give.actual['calamity:civildisorder']).toBe(1);
     const claimed = Object.keys(action.give.claimed ?? {});
     expect(claimed.length).toBeGreaterThan(0);
-    for (const c of claimed) {
-      expect(action.wants).not.toContain(c);
-      expect(action.give.actual[c] ?? 0).toBeGreaterThan(0); // one more of a card it really gives
-    }
+    for (const c of claimed) expect(action.wants).not.toContain(c);
+  });
+
+  it("doesn't give a hidden calamity away by what it claims it is (report 03bd5aec)", async () => {
+    // It always claimed Ochre: "2 Ochre and an Ochre" was a calamity, and an
+    // offer with no Ochre claim was safe. Now the claim is the card an honest
+    // bundle would hold there — another cheap spare, no better than the named
+    // cards, and a repeat of one only if it really holds another.
+    const post = async (hand: Record<string, number>) => {
+      const action = await ai.selectAction({ state: tradeState({ egypt: hand, babylon: {} }), actor: 'egypt', adapter, rng: new Rng(1) });
+      expect(action.type).toBe('postOffer');
+      if (action.type !== 'postOffer') throw new Error('no offer');
+      expect(action.give.actual['calamity:epidemic']).toBe(1);
+      const named = Object.keys(action.give.declared);
+      const claimed = Object.keys(action.give.claimed ?? {});
+      expect(claimed).toHaveLength(1);
+      const value = (c: string) => commodityById.get(c)?.value ?? Infinity;
+      for (const c of claimed) {
+        // A repeat of a named card only if it really holds another one.
+        if (named.includes(c)) expect(hand[c] ?? 0).toBeGreaterThan(action.give.actual[c] ?? 0);
+        expect(action.wants).not.toContain(c);
+        expect(value(c)).toBeLessThanOrEqual(Math.min(...named.map(value)));
+      }
+      return claimed[0];
+    };
+    expect(await post({ salt: 2, iron: 2, ochre: 2, hides: 2, 'calamity:epidemic': 1 })).toBe('hides'); // was "2 Ochre and an Ochre"
+    expect(await post({ iron: 3, hides: 3, papyrus: 1, 'calamity:epidemic': 1 })).toBe('hides'); // the spare Hides it kept
+  });
+
+  it("judges an offer by the cards it names, not what it merely claims (report 03bd5aec)", async () => {
+    // Egypt names two Iron and claims an Ochre that is really a calamity.
+    // Babylon collects Ochre, but nothing named is any use to it — answering
+    // because of the claim is how the hidden calamities got taken.
+    const s = tradeState({ egypt: { iron: 3 }, babylon: { ochre: 2, hides: 2, timber: 2 } });
+    s.negotiation.offers = [{
+      id: 1, from: 'egypt', wants: ['salt'], responses: [],
+      give: { actual: { iron: 2, 'calamity:epidemic': 1 }, declared: { iron: 2 }, count: 3, claimed: { ochre: 1 } },
+    }];
+    s.negotiation.turnPointer = 1;
+    s.negotiation.posted = { babylon: 3 };
+    const action = await ai.selectAction({ state: s, actor: 'babylon', adapter, rng: new Rng(1) });
+    expect(action.type).not.toBe('respondOffer');
   });
 
   it('posts an offer even with no visible willing partner (multiplayer-fair, blind)', async () => {
@@ -153,7 +191,7 @@ describe('AI trade negotiation (open-offer board)', () => {
 
   it('keeps a calamity-dump offer looking fair: asks for a cheap card (report 8697595a)', async () => {
     // Nothing fair to offer for gold, but a tradable calamity to pass on: two
-    // hides plus the calamity (claimed as ochre) ask for a card worth about as
+    // hides plus the calamity (claimed as another cheap card) ask for a card worth about as
     // little — iron, the cheapest commodity the offer doesn't mention — not gold.
     const s = tradeState({ egypt: { gold: 1, hides: 2, 'calamity:epidemic': 1 }, babylon: {} });
     const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });

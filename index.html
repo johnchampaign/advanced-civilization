@@ -9,8 +9,23 @@
     <meta name="google" content="notranslate" />
     <title>Advanced Civilization</title>
     <style>
-      :root { color-scheme: dark; }
-      body { margin: 0; font-family: system-ui, sans-serif; background: #1a1410; color: #eee; }
+      /* Colours of the screens around the board. Dark by default; the "Light
+         background" button adds .civ-light (report 525be7fc). */
+      :root { color-scheme: dark;
+        --civ-page: #1a1410; --civ-view: #0d3a4a; --civ-dialog: #211c14; --civ-input: #2d2619;
+        --civ-well: rgba(0,0,0,0.22); --civ-chip: #222; --civ-pop: #1a160f; --civ-owned: #2e6b3a;
+        --civ-card: #33506a; --civ-calcard: #7a2a2a; --civ-backdrop: rgba(8,6,3,0.8); --civ-rule: #444;
+        --civ-ink: #eee; --civ-ink2: #cdc4ad; --civ-ink3: #9a8d6a; --civ-dim: #8a8270; --civ-faint: #6f6a5a;
+        --civ-gold: #ffd23f; --civ-gold2: #ffd98a; --civ-amber: #e6b85a; --civ-good: #8fc27f; --civ-bad: #f2a0a0;
+        --civ-alert: #ff6b5a; --civ-cool: #9ab8c8; }
+      :root.civ-light { color-scheme: light;
+        --civ-page: #efe5cf; --civ-view: #f5eddb; --civ-dialog: #fbf6ea; --civ-input: #ffffff;
+        --civ-well: rgba(120,90,30,0.08); --civ-chip: #efe3c6; --civ-pop: #fffaf0; --civ-owned: #cfe6c2;
+        --civ-card: #d5e3ef; --civ-calcard: #f3d0c8; --civ-backdrop: rgba(60,45,20,0.45); --civ-rule: #cdbf9e;
+        --civ-ink: #241a0c; --civ-ink2: #43361f; --civ-ink3: #66563a; --civ-dim: #7a6c50; --civ-faint: #8f8268;
+        --civ-gold: #8a5600; --civ-gold2: #7a4a00; --civ-amber: #8a5a10; --civ-good: #2f6b2a; --civ-bad: #a32a2a;
+        --civ-alert: #b8321f; --civ-cool: #2f5a78; }
+      body { margin: 0; font-family: system-ui, sans-serif; background: var(--civ-page); color: var(--civ-ink); }
       #root { display: flex; flex-direction: column; height: 100vh; }
       /* 1995-style orange/tan control theme */
       .civ-bar { background: #b9702a; border-top: 3px solid #6e3f12; }
@@ -31,6 +46,7 @@
     </style>
   </head>
   <body>
+    <script>try { if (localStorage.getItem('civ-theme') === 'light') document.documentElement.classList.add('civ-light'); } catch (e) {}</script>
     <div id="root"></div>
     <script type="module" src="/src/ui/main.tsx"></script>
   </body>

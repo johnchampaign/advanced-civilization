@@ -66,7 +66,7 @@ export function BoardPicker({ numPlayers, presetId, onPick }: { numPlayers: numb
   const sel = effectiveBoardPreset(numPlayers, presetId);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
-      <div style={{ fontSize: 13, color: '#ffd23f', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5 }}>Board — {numPlayers} player{numPlayers === 1 ? '' : 's'}</div>
+      <div style={{ fontSize: 13, color: 'var(--civ-gold)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5 }}>Board — {numPlayers} player{numPlayers === 1 ? '' : 's'}</div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', maxWidth: 700 }}>
         {presets.map((b) => (
           <button key={b.id} className={`civ-btn ${sel.id === b.id ? 'on' : ''}`} onClick={() => onPick(b.id)}
@@ -109,11 +109,11 @@ function CivSetup({ onStart, initial }: { onStart: (human: PlayerId, opponents: 
     ...(on && !allowed ? { outline: '2px solid #e05555', opacity: 0.9 } : {}),
   } as const);
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, color: '#eee', padding: 24, overflowY: 'auto' }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, color: 'var(--civ-ink)', padding: 24, overflowY: 'auto' }}>
       <h1 style={{ margin: 0 }}>Advanced Civilization</h1>
       <BoardPicker numPlayers={numPlayers} presetId={presetId} onPick={setPresetId} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
-        <div style={{ fontSize: 13, color: '#ffd23f', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5 }}>Play as</div>
+        <div style={{ fontSize: 13, color: 'var(--civ-gold)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5 }}>Play as</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', maxWidth: 700 }}>
           {all.map((c) => (
             <button key={c.id} className={`civ-btn ${human === c.id ? 'on' : ''}`} onClick={() => pickHuman(c.id)} disabled={!avail.has(c.id) && human !== c.id}
@@ -123,7 +123,7 @@ function CivSetup({ onStart, initial }: { onStart: (human: PlayerId, opponents: 
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
-        <div style={{ fontSize: 13, color: '#ffd23f', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5 }}>Opponents — AI ({opps.length})</div>
+        <div style={{ fontSize: 13, color: 'var(--civ-gold)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5 }}>Opponents — AI ({opps.length})</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', maxWidth: 700 }}>
           {all.filter((c) => c.id !== human).map((c) => (
             <button key={c.id} className={`civ-btn ${opps.includes(c.id) ? 'on' : ''}`} onClick={() => toggleOpp(c.id)} disabled={!avail.has(c.id) && !opps.includes(c.id)}
@@ -134,11 +134,29 @@ function CivSetup({ onStart, initial }: { onStart: (human: PlayerId, opponents: 
       </div>
       <button className="civ-btn" disabled={!ok} style={{ fontSize: 16, padding: '10px 22px', fontWeight: 700 }} onClick={() => onStart(human, opps, preset.id)}>Begin as {civById.get(human)?.name} →</button>
       {invalid.length > 0
-        ? <p className="civ-lbl" style={{ color: '#f2a0a0', maxWidth: 560, textAlign: 'center' }}>{invalid.map((id) => civById.get(id)?.name ?? id).join(', ')} {invalid.length === 1 ? 'is' : 'are'} not available on this board (rules {preset.rule}) — unselect {invalid.length === 1 ? 'it' : 'them'}, or pick another board.</p>
-        : <p className="civ-lbl" style={{ color: '#aaa', maxWidth: 560, textAlign: 'center' }}>You play {civById.get(human)?.name}; the others are run by the AI. Choose 1–7 opponents. {preset.rule !== 'house' ? `Rules ${preset.rule}: ${preset.tokensPerPlayer} tokens per player.` : 'Full map: every nation, 55 tokens.'}</p>}
+        ? <p className="civ-lbl" style={{ color: 'var(--civ-bad)', maxWidth: 560, textAlign: 'center' }}>{invalid.map((id) => civById.get(id)?.name ?? id).join(', ')} {invalid.length === 1 ? 'is' : 'are'} not available on this board (rules {preset.rule}) — unselect {invalid.length === 1 ? 'it' : 'them'}, or pick another board.</p>
+        : <p className="civ-lbl" style={{ color: 'var(--civ-ink3)', maxWidth: 560, textAlign: 'center' }}>You play {civById.get(human)?.name}; the others are run by the AI. Choose 1–7 opponents. {preset.rule !== 'house' ? `Rules ${preset.rule}: ${preset.tokensPerPlayer} tokens per player.` : 'Full map: every nation, 55 tokens.'}</p>}
       <PlayCount />
+      <ThemeToggle />
     </div>
   );
+}
+
+/** Light or dark background for the screens around the board — the setup,
+ *  log, AST, census, tools and goods views and the pop-up windows. Dark is the
+ *  default; some players find a light page easier to read and to copy text
+ *  from (report 525be7fc). Remembered on this device; index.html applies it
+ *  before the first paint. The board itself keeps its sea colours. */
+const THEME_KEY = 'civ-theme';
+export function ThemeToggle() {
+  const [light, setLight] = useState(() => document.documentElement.classList.contains('civ-light'));
+  const flip = () => {
+    const next = !light;
+    document.documentElement.classList.toggle('civ-light', next);
+    try { if (next) localStorage.setItem(THEME_KEY, 'light'); else localStorage.removeItem(THEME_KEY); } catch { /* ignore */ }
+    setLight(next);
+  };
+  return <button className="civ-btn" onClick={flip} title="Switch the page between a dark and a light background">{light ? '☾ Dark background' : '☀ Light background'}</button>;
 }
 
 /** Best-effort "games played" counter from the games hub. Renders nothing until
@@ -316,7 +334,7 @@ export default function App() {
 
   return (
     <AreaPeekProvider>
-      <div ref={boardRef} style={{ flex: 1, position: 'relative', overflow: 'auto', background: '#0d3a4a' }}>
+      <div ref={boardRef} style={{ flex: 1, position: 'relative', overflow: 'auto', background: view === 'map' ? '#0d3a4a' : 'var(--civ-view)' }}>
         <CombatModal events={state.lastCombats ?? []} you={focus} />
         {/* Replay calamities only once the phase is fully resolved (interactive
             choices happen inline during the phase, not via this replay). */}
@@ -403,6 +421,7 @@ export default function App() {
               {ALL_SHAPES.filter((s) => !s.isWater).map((s) => <polygon key={s.id} points={s.points} fill="#c8a86a" stroke="none" />)}
             </svg>
           </div>
+          <ThemeToggle />
           <HotseatReport state={state} focus={focus} />
         </div>
       </div>
@@ -886,14 +905,14 @@ function LogView({ state }: { state: GameState }) {
   const q = filter.trim().toLowerCase();
   const lines = q ? all.filter((l) => `${logMsg(l)} ${typeof l === 'string' ? '' : `${l.side ?? ''} ${l.kind} ${l.phase ?? ''}`}`.toLowerCase().includes(q)) : all;
   return (
-    <div style={{ padding: 16, color: '#eee' }}>
+    <div style={{ padding: 16, color: 'var(--civ-ink)' }}>
       <h2 style={{ marginTop: 0 }}>Game Log</h2>
-      <div className="civ-lbl" style={{ color: '#b9ad8e', marginBottom: 8, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div className="civ-lbl" style={{ color: 'var(--civ-ink3)', marginBottom: 8, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <span>Every state change and decision, most recent first — #id is the entry's permanent number ({q ? `${lines.length} of ${all.length}` : all.length} entries).</span>
         <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter (civ, area, phase, §rule…)"
-          style={{ background: 'rgba(0,0,0,0.35)', color: '#eee', border: '1px solid #5a5646', borderRadius: 4, padding: '2px 8px', fontSize: 12, width: 220 }} />
+          style={{ background: 'var(--civ-well)', color: 'var(--civ-ink)', border: '1px solid var(--civ-rule)', borderRadius: 4, padding: '2px 8px', fontSize: 12, width: 220 }} />
       </div>
-      <div style={{ background: 'rgba(0,0,0,0.22)', borderRadius: 4, padding: 10, fontSize: 12, lineHeight: 1.7, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', maxWidth: 980 }}>
+      <div style={{ background: 'var(--civ-well)', borderRadius: 4, padding: 10, fontSize: 12, lineHeight: 1.7, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', maxWidth: 980 }}>
         {lines.length === 0 && <span className="civ-lbl">{q ? '(no entries match the filter)' : '(nothing has happened yet)'}</span>}
         {[...lines].reverse().map((l, i, rev) => {
           const e = typeof l === 'string' ? null : l;
@@ -905,9 +924,9 @@ function LogView({ state }: { state: GameState }) {
           const pe = prev && typeof prev !== 'string' ? prev : null;
           const newPhase = !!e && !!pe && (pe.turn !== e.turn || pe.phase !== e.phase);
           return (
-            <div key={e?.seq ?? `legacy-${i}`} style={{ display: 'flex', gap: 8, alignItems: 'baseline', ...(newPhase ? { borderTop: '1px solid #6f6a5a', marginTop: 6, paddingTop: 4 } : {}) }}>
-              <span style={{ color: '#6f6a5a', minWidth: 42, textAlign: 'right', userSelect: 'none' }}>#{e ? e.seq + 1 : '·'}</span>
-              <span style={{ color: '#8a8570', minWidth: 74, userSelect: 'none', fontSize: 10 }}>
+            <div key={e?.seq ?? `legacy-${i}`} style={{ display: 'flex', gap: 8, alignItems: 'baseline', ...(newPhase ? { borderTop: '1px solid var(--civ-rule)', marginTop: 6, paddingTop: 4 } : {}) }}>
+              <span style={{ color: 'var(--civ-faint)', minWidth: 42, textAlign: 'right', userSelect: 'none' }}>#{e ? e.seq + 1 : '·'}</span>
+              <span style={{ color: 'var(--civ-dim)', minWidth: 74, userSelect: 'none', fontSize: 10 }}>
                 {e ? `t${e.turn}·${PHASE_SHORT[e.phase ?? ''] ?? e.phase ?? ''}` : ''}
               </span>
               {side && <span style={{ color: civById.get(side)?.color ?? '#999', minWidth: 8, userSelect: 'none' }}>●</span>}
@@ -956,18 +975,18 @@ function AstView({ state }: { state: GameState }) {
   };
   const widths = Object.fromEntries(epochs.map((e) => [e.id, Math.max(0, ...state.seating.map((id) => spacesByEpoch(id)[e.id]?.length ?? 0))]));
   return (
-    <div style={{ padding: 16, color: '#eee' }}>
+    <div style={{ padding: 16, color: 'var(--civ-ink)' }}>
       <h2 style={{ marginTop: 0 }}>Archaeological Succession Table</h2>
       <table style={{ borderCollapse: 'collapse', fontSize: 11 }}>
         <thead>
           {/* Each age's entry requirements sit right above its own columns, so the
               coloured box lines up with the coloured spaces (report 55aa44fb). */}
           <tr>
-            <td colSpan={2} style={{ padding: '2px 8px', verticalAlign: 'bottom', color: '#ffd23f', fontWeight: 800, fontSize: 11 }}>To enter each age you must have (§33):</td>
+            <td colSpan={2} style={{ padding: '2px 8px', verticalAlign: 'bottom', color: 'var(--civ-gold)', fontWeight: 800, fontSize: 11 }}>To enter each age you must have (§33):</td>
             {epochs.filter((e) => widths[e.id]! > 0).map((e) => (
-              <td key={e.id} colSpan={widths[e.id]} style={{ padding: '4px 6px', verticalAlign: 'bottom', background: 'rgba(0,0,0,0.22)', borderLeft: '2px solid #211c14', borderBottom: `5px solid ${EPOCH_COLOR[e.id]}` }}>
+              <td key={e.id} colSpan={widths[e.id]} style={{ padding: '4px 6px', verticalAlign: 'bottom', background: 'var(--civ-well)', borderLeft: '2px solid var(--civ-rule)', borderBottom: `5px solid ${EPOCH_COLOR[e.id]}` }}>
                 <div style={{ fontWeight: 800, fontSize: 12 }}>{e.name}</div>
-                <div style={{ fontSize: 11, color: '#cdc4ad' }}>{epochRequirement(e.requirements)}</div>
+                <div style={{ fontSize: 11, color: 'var(--civ-ink2)' }}>{epochRequirement(e.requirements)}</div>
               </td>
             ))}
             <td />
@@ -982,13 +1001,13 @@ function AstView({ state }: { state: GameState }) {
             return (
               <tr key={id}>
                 <td style={{ padding: '2px 8px', fontWeight: 800, color: civById.get(id)?.color }}>{civById.get(id)?.name}</td>
-                <td style={{ padding: '2px 6px', textAlign: 'right', color: '#ffd98a', fontWeight: 700 }} title="Total advance points (§33.25)">{advancesFaceValue(p.advances)}</td>
+                <td style={{ padding: '2px 6px', textAlign: 'right', color: 'var(--civ-gold2)', fontWeight: 700 }} title="Total advance points (§33.25)">{advancesFaceValue(p.advances)}</td>
                 {epochs.flatMap((e) => [
                   ...(by[e.id] ?? []).map((space) => {
                     const here = p.astSpace === space;
                     const liaVal = track.lateIronThresholds?.[space - liaStart];
                     return (
-                      <td key={space} style={{ width: 38, height: 26, textAlign: 'center', background: EPOCH_COLOR[e.id], border: '1px solid #333', color: '#1a1a1a', position: 'relative' }}>
+                      <td key={space} style={{ width: 38, height: 26, textAlign: 'center', background: EPOCH_COLOR[e.id], border: '1px solid var(--civ-rule)', color: '#1a1a1a', position: 'relative' }}>
                         {liaVal ?? ''}
                         {here && <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <span style={{ width: 14, height: 14, borderRadius: '50%', background: civById.get(id)?.color, border: '2px solid #fff' }} /></span>}
@@ -1003,7 +1022,7 @@ function AstView({ state }: { state: GameState }) {
           })}
         </tbody>
       </table>
-      <p className="civ-lbl" style={{ color: '#ccc' }}>The gold number after each nation is its current advance-point total. Numbers in Late Iron Age spaces are the civilization-card point total needed to enter (§33.25). Dots are nation markers.</p>
+      <p className="civ-lbl" style={{ color: 'var(--civ-ink2)' }}>The gold number after each nation is its current advance-point total. Numbers in Late Iron Age spaces are the civilization-card point total needed to enter (§33.25). Dots are nation markers.</p>
     </div>
   );
 }
@@ -1024,11 +1043,11 @@ function CensusView({ state }: { state: GameState }) {
     return { id, tokens, cities, ships, shipAreas, cards, advances: p.advances, advPoints: advancesFaceValue(p.advances), stock: p.stock + unsettledPillage(state, id), treasury: p.treasury - unsettledPillage(state, id) };
   }).sort((a, b) => b.tokens - a.tokens || astRank(a.id) - astRank(b.id)); // §21.2: ties in A.S.T. order, as movement order uses
   const cell: CSSProperties = { padding: '3px 12px 3px 0', textAlign: 'right' };
-  const head: CSSProperties = { ...cell, fontWeight: 700, color: '#cdc4ad' };
+  const head: CSSProperties = { ...cell, fontWeight: 700, color: 'var(--civ-ink2)' };
   return (
-    <div style={{ padding: 16, color: '#eee' }}>
+    <div style={{ padding: 16, color: 'var(--civ-ink)' }}>
       <h2 style={{ marginTop: 0 }}>Census &amp; Standings</h2>
-      <div className="civ-lbl" style={{ color: '#b9ad8e', marginBottom: 10, maxWidth: 640 }}>
+      <div className="civ-lbl" style={{ color: 'var(--civ-ink3)', marginBottom: 10, maxWidth: 640 }}>
         Public information for every nation. A rival's advances, tokens and treasury are open knowledge — only their trade-card <i>contents</i> stay secret (§27.4), so just the number of cards they hold is shown.
       </div>
       <table style={{ fontSize: 14, borderCollapse: 'collapse' }}><tbody>
@@ -1039,7 +1058,7 @@ function CensusView({ state }: { state: GameState }) {
           <th style={head}>Advances</th><th style={head} title="Total face value of advances owned (Late Iron Age, §33.25)">Adv. points</th><th style={head}>Stock</th><th style={head}>Treasury</th>
         </tr>
         {rows.map((r, i) => (
-          <tr key={r.id} style={{ borderTop: '1px solid #333' }}>
+          <tr key={r.id} style={{ borderTop: '1px solid var(--civ-rule)' }}>
             <td style={{ ...cell, textAlign: 'left' }}>{i + 1}</td>
             <td style={{ ...cell, textAlign: 'left', color: civById.get(r.id)?.color, fontWeight: 700 }}>{civById.get(r.id)?.name}</td>
             <td style={cell}>{r.tokens}</td>
@@ -1058,7 +1077,7 @@ function CensusView({ state }: { state: GameState }) {
           hunting the map (report 605b96e6). */}
       {rows.some((r) => r.ships > 0) && (
         <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div className="civ-lbl" style={{ color: '#cdc4ad', fontWeight: 700 }}>Ships at sea and in port</div>
+          <div className="civ-lbl" style={{ color: 'var(--civ-ink2)', fontWeight: 700 }}>Ships at sea and in port</div>
           {rows.filter((r) => r.ships > 0).map((r) => (
             <div key={r.id} style={{ fontSize: 12 }}>
               <span style={{ color: civById.get(r.id)?.color, fontWeight: 700, marginRight: 8 }}>{civById.get(r.id)?.name}</span>
@@ -1068,17 +1087,17 @@ function CensusView({ state }: { state: GameState }) {
         </div>
       )}
       <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div className="civ-lbl" style={{ color: '#cdc4ad', fontWeight: 700 }}>Advances owned <span style={{ fontWeight: 400, color: '#8a8270' }}>— in the order bought, earliest first</span></div>
+        <div className="civ-lbl" style={{ color: 'var(--civ-ink2)', fontWeight: 700 }}>Advances owned <span style={{ fontWeight: 400, color: 'var(--civ-dim)' }}>— in the order bought, earliest first</span></div>
         {rows.map((r) => (
           <div key={r.id} style={{ lineHeight: 1.9 }}>
             <span style={{ color: civById.get(r.id)?.color, fontWeight: 700, marginRight: 8 }}>{civById.get(r.id)?.name}</span>
             {r.advances.length === 0
-              ? <span className="civ-lbl" style={{ color: '#8a8270' }}>none yet</span>
+              ? <span className="civ-lbl" style={{ color: 'var(--civ-dim)' }}>none yet</span>
               : r.advances.map((aid, n) => {
                   // Purchase order, numbered: an alphabetical list read as if
                   // Mysticism and Pottery were always bought last (report e0ceb10d).
                   const a = advanceById.get(aid); if (!a) return null;
-                  return <span key={aid} title={`${a.groups.join(' / ')} · purchase #${n + 1}`} style={{ display: 'inline-block', fontSize: 11, padding: '1px 6px', margin: '0 4px 2px 0', borderRadius: 3, border: '1px solid #555', borderLeft: `4px solid ${GROUP_COLOR[a.groups[0]!] ?? '#999'}`, background: '#222' }}><span style={{ color: '#8a8270', marginRight: 4 }}>{n + 1}</span>{a.name}</span>;
+                  return <span key={aid} title={`${a.groups.join(' / ')} · purchase #${n + 1}`} style={{ display: 'inline-block', fontSize: 11, padding: '1px 6px', margin: '0 4px 2px 0', borderRadius: 3, border: '1px solid var(--civ-rule)', borderLeft: `4px solid ${GROUP_COLOR[a.groups[0]!] ?? '#999'}`, background: 'var(--civ-chip)' }}><span style={{ color: 'var(--civ-dim)', marginRight: 4 }}>{n + 1}</span>{a.name}</span>;
                 })}
           </div>
         ))}
@@ -1101,11 +1120,11 @@ function AdvanceTip({ id }: { id: string }) {
   const a = advanceById.get(id)!;
   const credits = creditSummary(id);
   return (
-    <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 3, zIndex: 60, width: 270, background: '#1a160f', border: '1px solid #c79a3a', borderRadius: 6, padding: 10, boxShadow: '0 6px 24px #000', color: '#eee', fontSize: 12, lineHeight: 1.5, textAlign: 'left', whiteSpace: 'normal' }}>
-      <div style={{ fontWeight: 800, color: '#ffd98a' }}>{a.name}</div>
-      <div style={{ color: '#9a8d6a' }}><GroupDots groups={a.groups} />{a.groups.join(' / ')} · cost {a.cost}{a.prerequisites?.length ? ` · needs ${a.prerequisites.map((p) => advanceById.get(p)?.name ?? p).join(', ')}` : ''}</div>
-      <div style={{ margin: '6px 0', color: '#ece4d2' }}>{ADVANCE_EFFECTS[id] ?? ''}</div>
-      {credits && <div style={{ color: '#9ab8c8' }}>Credits: {credits}</div>}
+    <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 3, zIndex: 60, width: 270, background: 'var(--civ-pop)', border: '1px solid #c79a3a', borderRadius: 6, padding: 10, boxShadow: '0 6px 24px #000', color: 'var(--civ-ink)', fontSize: 12, lineHeight: 1.5, textAlign: 'left', whiteSpace: 'normal' }}>
+      <div style={{ fontWeight: 800, color: 'var(--civ-gold2)' }}>{a.name}</div>
+      <div style={{ color: 'var(--civ-ink3)' }}><GroupDots groups={a.groups} />{a.groups.join(' / ')} · cost {a.cost}{a.prerequisites?.length ? ` · needs ${a.prerequisites.map((p) => advanceById.get(p)?.name ?? p).join(', ')}` : ''}</div>
+      <div style={{ margin: '6px 0', color: 'var(--civ-ink2)' }}>{ADVANCE_EFFECTS[id] ?? ''}</div>
+      {credits && <div style={{ color: 'var(--civ-cool)' }}>Credits: {credits}</div>}
     </div>
   );
 }
@@ -1121,7 +1140,7 @@ function AdvanceChip({ id, owned }: { id: string; owned: boolean }) {
       // this cell: an opacity < 1 here also faded the hover panel (which is a
       // child) and made it hard to read (report a2c57f6d) — and it created a
       // stacking context that trapped the panel's z-index inside the cell.
-      style={{ position: 'relative', zIndex: hover ? 10 : undefined, padding: 6, borderRadius: 4, border: '1px solid #555', borderLeft: `5px solid ${GROUP_COLOR[a.groups[0]!] ?? '#999'}`, background: owned ? '#2e6b3a' : '#222', cursor: 'help' }}>
+      style={{ position: 'relative', zIndex: hover ? 10 : undefined, padding: 6, borderRadius: 4, border: '1px solid var(--civ-rule)', borderLeft: `5px solid ${GROUP_COLOR[a.groups[0]!] ?? '#999'}`, background: owned ? 'var(--civ-owned)' : 'var(--civ-chip)', cursor: 'help' }}>
       <div style={{ opacity: owned ? 1 : 0.6 }}>
         <b>{a.name}</b><br /><small><GroupDots groups={a.groups} />{a.groups.join('/')} · {a.cost}</small>
       </div>
@@ -1138,21 +1157,21 @@ function ToolsView({ state, focus }: { state: GameState; focus: PlayerId }) {
   const represented = groupNames.filter((g) => ownedByGroup(g) > 0).length;
   const totalValue = advancesFaceValue(state.players[focus]!.advances); // §33.25: compared to Late Iron Age space values
   return (
-    <div style={{ padding: 16, color: '#eee' }}>
+    <div style={{ padding: 16, color: 'var(--civ-ink)' }}>
       <h2 style={{ marginTop: 0 }}>Civilization Advances — {civById.get(focus)?.name}</h2>
       <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 8 }}>
-        <span style={{ fontSize: 22, fontWeight: 800, color: '#ffd98a' }}>{totalValue}</span>
-        <span className="civ-lbl" style={{ color: '#cdc4ad' }}>total advance value — must reach the point value of each Late Iron Age space to enter it (§33.25)</span>
+        <span style={{ fontSize: 22, fontWeight: 800, color: 'var(--civ-gold2)' }}>{totalValue}</span>
+        <span className="civ-lbl" style={{ color: 'var(--civ-ink2)' }}>total advance value — must reach the point value of each Late Iron Age space to enter it (§33.25)</span>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
         {groupNames.map((g) => (
-          <span key={g} style={{ fontSize: 12, padding: '2px 8px', borderRadius: 10, border: `1px solid ${GROUP_COLOR[g]}`, background: ownedByGroup(g) > 0 ? GROUP_COLOR[g] : 'transparent', color: ownedByGroup(g) > 0 ? '#1a1a1a' : '#cdc4ad', fontWeight: 700 }}>
+          <span key={g} style={{ fontSize: 12, padding: '2px 8px', borderRadius: 10, border: `1px solid ${GROUP_COLOR[g]}`, background: ownedByGroup(g) > 0 ? GROUP_COLOR[g] : 'transparent', color: ownedByGroup(g) > 0 ? '#1a1a1a' : 'var(--civ-ink2)', fontWeight: 700 }}>
             {g} · {ownedByGroup(g)}
           </span>
         ))}
-        <span className="civ-lbl" style={{ color: represented >= 5 ? '#7fd17f' : '#ffd23f', fontWeight: 700 }}>{represented}/5 groups represented (Iron Age needs all 5, §33.24)</span>
+        <span className="civ-lbl" style={{ color: represented >= 5 ? 'var(--civ-good)' : 'var(--civ-gold)', fontWeight: 700 }}>{represented}/5 groups represented (Iron Age needs all 5, §33.24)</span>
       </div>
-      <div className="civ-lbl" style={{ color: '#b9ad8e', marginBottom: 8 }}>Hover any advance for its full effect, prerequisites and credits.</div>
+      <div className="civ-lbl" style={{ color: 'var(--civ-ink3)', marginBottom: 8 }}>Hover any advance for its full effect, prerequisites and credits.</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, maxWidth: 720 }}>
         {ALL_ADVANCES.map((a) => <AdvanceChip key={a.id} id={a.id} owned={owned.has(a.id)} />)}
       </div>
@@ -1166,7 +1185,7 @@ function GoodsView({ state, focus }: { state: GameState; focus: PlayerId }) {
   const entries = Object.entries(hand).filter(([, n]) => n > 0).sort(([a], [b]) => byCardValue(a, b));
   const commCount = entries.filter(([c]) => !isCal(c)).reduce((a, [, n]) => a + n, 0);
   return (
-    <div style={{ padding: 16, color: '#eee' }}>
+    <div style={{ padding: 16, color: 'var(--civ-ink)' }}>
       <h2 style={{ marginTop: 0 }}>Trade Cards — {civById.get(focus)?.name}</h2>
       <p className="civ-lbl" style={{ marginTop: 0 }}>
         {commCount} commodity card{commCount === 1 ? '' : 's'} · total value <b>{handValue(hand, { mining })}</b>
@@ -1174,7 +1193,7 @@ function GoodsView({ state, focus }: { state: GameState; focus: PlayerId }) {
       </p>
       {/* What plundering a city drew this turn (§24.51) — private to the taker (report 605b96e6). */}
       {(state.players[focus]!.pillagedCards ?? []).filter((t) => t.turn === state.turn).map((t, i) => (
-        <p key={i} className="civ-lbl" style={{ marginTop: 0, color: '#ffd98a' }}>
+        <p key={i} className="civ-lbl" style={{ marginTop: 0, color: 'var(--civ-gold2)' }}>
           Plundered from {civById.get(t.from)?.name ?? t.from} this turn: <b>{isCal(t.card) ? `⚠ ${calamityById.get(t.card.slice(9))?.name ?? t.card.slice(9)}` : commodityById.get(t.card)?.name ?? t.card}</b>
         </p>
       ))}
@@ -1185,7 +1204,7 @@ function GoodsView({ state, focus }: { state: GameState; focus: PlayerId }) {
           const calData = cal ? calamityById.get(c.slice(9)) : undefined;
           const setVal = cal ? 0 : commoditySetValue(c, n);
           return (
-            <div key={c} style={{ padding: 8, borderRadius: 4, background: cal ? '#7a2a2a' : '#33506a', minWidth: 90 }}>
+            <div key={c} style={{ padding: 8, borderRadius: 4, background: cal ? 'var(--civ-calcard)' : 'var(--civ-card)', minWidth: 90 }}>
               <b>{cal ? `⚠ ${calData?.name ?? c.slice(9)}` : commodityById.get(c)?.name ?? c}</b><br />
               <small>{cal ? (calData?.tradable ? 'calamity · tradable' : 'calamity · can’t trade away') : `value ${commodityById.get(c)?.value} ×${n} = ${setVal}`}</small>
             </div>
@@ -2251,11 +2270,11 @@ export function UpcomingCalamities({ state }: { state: GameState }) {
  *  (§31.71), and the calamities each stack holds are printed in the rules. */
 function StackChart({ state }: { state: GameState }) {
   const cell: CSSProperties = { padding: '3px 12px 3px 0', textAlign: 'right' };
-  const head: CSSProperties = { ...cell, fontWeight: 700, color: '#cdc4ad' };
+  const head: CSSProperties = { ...cell, fontWeight: 700, color: 'var(--civ-ink2)' };
   const stacks = Object.keys(state.trade.stacks).map(Number).sort((a, b) => a - b);
   return (
     <div style={{ marginTop: 16 }}>
-      <div className="civ-lbl" style={{ color: '#cdc4ad', fontWeight: 700 }}>Trade card stacks</div>
+      <div className="civ-lbl" style={{ color: 'var(--civ-ink2)', fontWeight: 700 }}>Trade card stacks</div>
       <table style={{ fontSize: 13, borderCollapse: 'collapse' }}><tbody>
         <tr>
           <th style={{ ...head, textAlign: 'left' }}>Stack</th><th style={{ ...head, textAlign: 'left' }}>Holds</th>
@@ -2271,16 +2290,16 @@ function StackChart({ state }: { state: GameState }) {
           // A game saved before this chart has no draw count: infer what it can.
           const drawn = Math.max(state.trade.drawn?.[n] ?? 0, started + returned - left);
           return (
-            <tr key={n} style={{ borderTop: '1px solid #333' }}>
+            <tr key={n} style={{ borderTop: '1px solid var(--civ-rule)' }}>
               <td style={{ ...cell, textAlign: 'left' }}>{n}</td>
-              <td style={{ ...cell, textAlign: 'left' }}>{goods.map((c) => c.name).join(', ')}{cals.length > 0 && <span style={{ color: '#ffb0b0' }}> + {cals.map((c) => c.name).join(', ')}</span>}</td>
+              <td style={{ ...cell, textAlign: 'left' }}>{goods.map((c) => c.name).join(', ')}{cals.length > 0 && <span style={{ color: 'var(--civ-bad)' }}> + {cals.map((c) => c.name).join(', ')}</span>}</td>
               <td style={cell}>{started}</td><td style={cell}>{drawn}</td><td style={cell}>{returned}</td><td style={cell}>{left}</td>
               <td style={cell}>{Math.max(0, started - drawn)}</td>
             </tr>
           );
         })}
       </tbody></table>
-      <div className="civ-lbl" style={{ color: '#b9ad8e', marginTop: 6, maxWidth: 640 }}>
+      <div className="civ-lbl" style={{ color: 'var(--civ-ink3)', marginTop: 6, maxWidth: 640 }}>
         Returned cards go to the bottom, so they can't come up again until "New left" runs out. A calamity that has already struck is one of them.
       </div>
     </div>
@@ -2918,10 +2937,10 @@ export function ReportModal({ mine, onSend, onDownload, onClose }: { mine: MyRep
   return (
     // Closed by its Close button only — a stray click beside the box would drop a
     // half-typed report or a reply being read (report de35396a).
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(8,6,3,0.8)', display: 'grid', placeItems: 'center', zIndex: 150 }}>
-      <div style={{ background: '#211c14', color: '#eee', padding: 22, borderRadius: 12, border: '2px solid #c79a3a', width: 500, maxWidth: '92vw', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 8px 40px #000' }}>
-        <div style={{ fontSize: 12, color: '#ffd23f', fontWeight: 800, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>Report a problem</div>
-        <div className="civ-lbl" style={{ color: '#cfc7b4', marginBottom: 8 }}>Spotted a bug, a rules mistake, or have feedback? Tell us — it really helps.</div>
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--civ-backdrop)', display: 'grid', placeItems: 'center', zIndex: 150 }}>
+      <div style={{ background: 'var(--civ-dialog)', color: 'var(--civ-ink)', padding: 22, borderRadius: 12, border: '2px solid #c79a3a', width: 500, maxWidth: '92vw', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 8px 40px #000' }}>
+        <div style={{ fontSize: 12, color: 'var(--civ-gold)', fontWeight: 800, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>Report a problem</div>
+        <div className="civ-lbl" style={{ color: 'var(--civ-ink2)', marginBottom: 8 }}>Spotted a bug, a rules mistake, or have feedback? Tell us — it really helps.</div>
         <select value={severity} onChange={(e) => setSeverity(e.target.value as typeof severity)} style={{ fontSize: 13, marginBottom: 8 }}>
           <option value="bug">Bug</option><option value="rules-question">Rules question</option><option value="feedback">Feedback</option>
         </select>
@@ -2931,17 +2950,17 @@ export function ReportModal({ mine, onSend, onDownload, onClose }: { mine: MyRep
           {onDownload && <button className="civ-btn" onClick={onDownload}>Download report</button>}
           <button className="civ-btn" onClick={onClose}>Close</button>
         </div>
-        {status && <div className="civ-lbl" style={{ color: '#e6b85a', marginTop: 8 }}>{status}</div>}
+        {status && <div className="civ-lbl" style={{ color: 'var(--civ-amber)', marginTop: 8 }}>{status}</div>}
         {mine.length > 0 && (
           <div style={{ marginTop: 16, borderTop: '1px solid #7a4a18', paddingTop: 10 }}>
-            <div style={{ fontSize: 12, color: '#ffd23f', fontWeight: 800, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Your reports</div>
+            <div style={{ fontSize: 12, color: 'var(--civ-gold)', fontWeight: 800, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>Your reports</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: '32vh', overflowY: 'auto' }}>
               {mine.map((r, i) => (
                 <div key={i} style={{ fontSize: 12, borderBottom: '1px solid #7a4a1855', paddingBottom: 5 }}>
-                  <div style={{ color: '#cfc7b4' }}><b style={{ textTransform: 'capitalize' }}>{r.severity}</b>: {r.message}</div>
+                  <div style={{ color: 'var(--civ-ink2)' }}><b style={{ textTransform: 'capitalize' }}>{r.severity}</b>: {r.message}</div>
                   {resolutionNote(r.resolution)
-                    ? <div style={{ color: '#7caa6a', marginTop: 2 }}>✓ {resolutionNote(r.resolution)}</div>
-                    : <div className="civ-lbl" style={{ color: '#9a8d6a' }}>⏳ awaiting a reply</div>}
+                    ? <div style={{ color: 'var(--civ-good)', marginTop: 2 }}>✓ {resolutionNote(r.resolution)}</div>
+                    : <div className="civ-lbl" style={{ color: 'var(--civ-ink3)' }}>⏳ awaiting a reply</div>}
                 </div>
               ))}
             </div>
@@ -2992,7 +3011,7 @@ export const panelName = (id: string): CSSProperties => ({ color: '#3a2207', fon
 /** The same idea for the dark recap overlays: light text beside a swatch of the
  *  nation's colour — Babylon's and other deep colours were unreadable as text
  *  on the dark background (report 7966cd0a). */
-const darkText = '#f3ecd9';
+const darkText = 'var(--civ-ink)';
 const Swatch = ({ id }: { id: string }) => (
   <span style={{ display: 'inline-block', width: 10, height: 10, background: nationColor(id), border: '1px solid #d8cfb8', borderRadius: 2, marginRight: 6 }} />
 );
@@ -3008,11 +3027,11 @@ function StepModal({ token, pages, accent }: { token: string; pages: ReactNode[]
   const idx = Math.min(i, pages.length - 1);
   const last = idx >= pages.length - 1;
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(8,6,3,0.82)', display: 'grid', placeItems: 'center', zIndex: 120 }}>
-      <div style={{ background: '#211c14', color: '#eee', padding: 22, borderRadius: 12, border: `2px solid ${accent}`, width: 500, maxWidth: '92vw', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 8px 40px #000' }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--civ-backdrop)', display: 'grid', placeItems: 'center', zIndex: 120 }}>
+      <div style={{ background: 'var(--civ-dialog)', color: 'var(--civ-ink)', padding: 22, borderRadius: 12, border: `2px solid ${accent}`, width: 500, maxWidth: '92vw', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 8px 40px #000' }}>
         {pages[idx]}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 16 }}>
-          <span className="civ-lbl" style={{ color: '#9a8d6a' }}>{idx + 1} / {pages.length}</span>
+          <span className="civ-lbl" style={{ color: 'var(--civ-ink3)' }}>{idx + 1} / {pages.length}</span>
           <span style={{ display: 'flex', gap: 6 }}>
             {/* The full story stays in the log; no need to click through every page (report 102e774c). */}
             {!last && <button className="civ-btn" onClick={() => setSeen(token)}>Skip the rest</button>}
@@ -3026,7 +3045,7 @@ function StepModal({ token, pages, accent }: { token: string; pages: ReactNode[]
 
 const stepHead = (kicker: string, title: string, titleColor: string, sub?: ReactNode) => (
   <>
-    <div style={{ fontSize: 12, color: '#e6b85a', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5 }}>{kicker}</div>
+    <div style={{ fontSize: 12, color: 'var(--civ-amber)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.5 }}>{kicker}</div>
     <h2 style={{ margin: '4px 0 6px', color: titleColor }}>{title}</h2>
     {sub}
   </>
@@ -3047,13 +3066,13 @@ export function CalamityModal({ events, you }: { events: CalamityEvent[]; you?: 
     const mine = e.holder === you;
     const nm = nationName(e.holder);
     const seq = `Calamity ${idx + 1} of ${shown.length} (mildest first, §29.6)`;
-    const head = (kicker: string) => stepHead(`${seq} · ${kicker}`, `⚠ ${e.calamity}`, mine ? '#ff6b5a' : '#fff',
+    const head = (kicker: string) => stepHead(`${seq} · ${kicker}`, `⚠ ${e.calamity}`, mine ? 'var(--civ-alert)' : 'var(--civ-ink)',
       <div style={{ marginBottom: 10 }}>strikes <Swatch id={e.holder} /><b style={{ color: darkText }}>{nm}</b>{mine ? ' — that’s you!' : ''}</div>);
     if (mine && e.interactive) {
       pages.push(<div key={`${e.calamityId}-own`}>{head('you handled this one')}
-        <p style={{ fontSize: 13, color: '#cfc7b4', lineHeight: 1.5 }}>You made these choices yourself a moment ago — shown here only to keep the order straight.</p>
-        <div style={{ fontSize: 13, lineHeight: 1.6 }}><b style={{ color: '#9a8d6a' }}>Start:</b> {e.overviewBefore}</div>
-        <div style={{ fontSize: 13, lineHeight: 1.6, marginTop: 4 }}><b style={{ color: '#9a8d6a' }}>End:</b> {e.overviewAfter}</div></div>);
+        <p style={{ fontSize: 13, color: 'var(--civ-ink2)', lineHeight: 1.5 }}>You made these choices yourself a moment ago — shown here only to keep the order straight.</p>
+        <div style={{ fontSize: 13, lineHeight: 1.6 }}><b style={{ color: 'var(--civ-ink3)' }}>Start:</b> {e.overviewBefore}</div>
+        <div style={{ fontSize: 13, lineHeight: 1.6, marginTop: 4 }}><b style={{ color: 'var(--civ-ink3)' }}>End:</b> {e.overviewAfter}</div></div>);
       return;
     }
     const primary = e.steps.filter((st) => !st.secondary);
@@ -3063,12 +3082,12 @@ export function CalamityModal({ events, you }: { events: CalamityEvent[]; you?: 
         {steps.map((st, k) => <li key={k} style={{ color: darkText }}>{st.player && <Swatch id={st.player} />}{st.text}</li>)}
       </ul>
     );
-    pages.push(<div key={`${e.calamityId}-i`}>{head('what happens')}<p style={{ fontSize: 13, color: '#cfc7b4', lineHeight: 1.5 }}>{e.description}</p></div>);
-    pages.push(<div key={`${e.calamityId}-p`}>{head(`effect on ${nm}`)}{primary.length ? list(primary) : <div style={{ fontSize: 13, color: '#9a9' }}>No effect — nothing for it to take.</div>}</div>);
-    if (secondary.length) pages.push(<div key={`${e.calamityId}-s`}>{head('secondary victims')}<div style={{ fontSize: 12, color: '#caa', marginBottom: 6 }}>{nm} directs these losses onto other nations:</div>{list(secondary)}</div>);
+    pages.push(<div key={`${e.calamityId}-i`}>{head('what happens')}<p style={{ fontSize: 13, color: 'var(--civ-ink2)', lineHeight: 1.5 }}>{e.description}</p></div>);
+    pages.push(<div key={`${e.calamityId}-p`}>{head(`effect on ${nm}`)}{primary.length ? list(primary) : <div style={{ fontSize: 13, color: 'var(--civ-good)' }}>No effect — nothing for it to take.</div>}</div>);
+    if (secondary.length) pages.push(<div key={`${e.calamityId}-s`}>{head('secondary victims')}<div style={{ fontSize: 12, color: 'var(--civ-bad)', marginBottom: 6 }}>{nm} directs these losses onto other nations:</div>{list(secondary)}</div>);
     pages.push(<div key={`${e.calamityId}-o`}>{head('before & after')}
-      <div style={{ fontSize: 13, lineHeight: 1.6 }}><b style={{ color: '#9a8d6a' }}>Start:</b> {e.overviewBefore}</div>
-      <div style={{ fontSize: 13, lineHeight: 1.6, marginTop: 4 }}><b style={{ color: '#9a8d6a' }}>End:</b> {e.overviewAfter}</div></div>);
+      <div style={{ fontSize: 13, lineHeight: 1.6 }}><b style={{ color: 'var(--civ-ink3)' }}>Start:</b> {e.overviewBefore}</div>
+      <div style={{ fontSize: 13, lineHeight: 1.6, marginTop: 4 }}><b style={{ color: 'var(--civ-ink3)' }}>End:</b> {e.overviewAfter}</div></div>);
   });
   return <StepModal token={`cal:${JSON.stringify(events)}`} pages={pages} accent="#c0392b" />;
 }
@@ -3091,20 +3110,20 @@ export function CombatModal({ events }: { events: CombatEvent[]; you?: PlayerId 
     }).filter((l) => l.lost > 0 || l.lostCity);
     return (
       <div key={e.area}>
-        {stepHead(`Conflict · territory ${n + 1} of ${events.length}`, `⚔ ${name}`, '#ffcf8a')}
-        <div style={{ fontSize: 12, color: '#9a8d6a', marginTop: 4 }}>At the start:</div>
+        {stepHead(`Conflict · territory ${n + 1} of ${events.length}`, `⚔ ${name}`, 'var(--civ-gold2)')}
+        <div style={{ fontSize: 12, color: 'var(--civ-ink3)', marginTop: 4 }}>At the start:</div>
         <ul style={{ margin: '2px 0 8px', paddingLeft: 18, fontSize: 14 }}>{e.before.map(forceRow)}</ul>
         {e.modifiers.length > 0 && <>
-          <div style={{ fontSize: 12, color: '#9a8d6a' }}>Modifiers:</div>
-          <ul style={{ margin: '2px 0 8px', paddingLeft: 18, fontSize: 13, color: '#e6b85a' }}>{e.modifiers.map((m, k) => <li key={k}>{m}</li>)}</ul>
+          <div style={{ fontSize: 12, color: 'var(--civ-ink3)' }}>Modifiers:</div>
+          <ul style={{ margin: '2px 0 8px', paddingLeft: 18, fontSize: 13, color: 'var(--civ-amber)' }}>{e.modifiers.map((m, k) => <li key={k}>{m}</li>)}</ul>
         </>}
-        <div style={{ fontSize: 12, color: '#9a8d6a' }}>Losses:</div>
+        <div style={{ fontSize: 12, color: 'var(--civ-ink3)' }}>Losses:</div>
         {losses.length ? (
           <ul style={{ margin: '2px 0 8px', paddingLeft: 18, fontSize: 14 }}>
             {losses.map((l) => <li key={l.id} style={{ color: darkText }}><Swatch id={l.id} />{nationName(l.id)}: −{l.lost} token{l.lost === 1 ? '' : 's'}{l.lostCity ? ', lost the city' : ''}</li>)}
           </ul>
-        ) : <div style={{ fontSize: 13, color: '#9a9', margin: '2px 0 8px' }}>No losses (coexistence).</div>}
-        {e.note && <div style={{ fontSize: 12, color: '#cfc7b4', fontStyle: 'italic' }}>{e.note}</div>}
+        ) : <div style={{ fontSize: 13, color: 'var(--civ-good)', margin: '2px 0 8px' }}>No losses (coexistence).</div>}
+        {e.note && <div style={{ fontSize: 12, color: 'var(--civ-ink2)', fontStyle: 'italic' }}>{e.note}</div>}
       </div>
     );
   });

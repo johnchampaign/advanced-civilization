@@ -8,7 +8,7 @@ import { civilizations, civById } from '../data/index.js';
 import { availableNations, seatOnBoard, unavailableReason } from '../engine/boards.js';
 import { claimSeat, createCivClient, createNetworkGame, fetchMyReports, realtimeSubscribe, resolutionNote, tokenFromInvite, type MyReport } from '../client/api.js';
 import { REPORT_CATEGORY } from '../report-meta.js';
-import { ActionList, AreaPeekProvider, Board, BoardPicker, CalamityModal, CombatModal, InfoView, MovementControls, ReportModal, StatusPanel, UpcomingCalamities, effectiveBoardPreset, legalAreas, nationFocusArea, panelName, phaseLabel, scrollBoardTo, useMovementPlanner, type View } from './App.js';
+import { ActionList, AreaPeekProvider, Board, BoardPicker, CalamityModal, CombatModal, InfoView, MovementControls, ReportModal, StatusPanel, ThemeToggle, UpcomingCalamities, effectiveBoardPreset, legalAreas, nationFocusArea, panelName, phaseLabel, scrollBoardTo, useMovementPlanner, type View } from './App.js';
 
 const API = ''; // same-origin; Vite proxies /api -> the GameServer host
 // Placeholder so the movement-planner hook can run before the game view loads.
@@ -54,11 +54,11 @@ export function Lobby() {
   }
 
   return (
-    <div style={{ padding: 24, color: '#eee', maxWidth: 760, margin: '0 auto' }}>
+    <div style={{ padding: 24, color: 'var(--civ-ink)', maxWidth: 760, margin: '0 auto' }}>
       <h1 style={{ marginTop: 0 }}>Advanced Civilization — Online</h1>
       {!created ? (
         <>
-          <p className="civ-lbl" style={{ color: '#ccc' }}>Pick 2–6 nations, then create a game and share each seat's link.</p>
+          <p className="civ-lbl" style={{ color: 'var(--civ-ink2)' }}>Pick 2–6 nations, then create a game and share each seat's link.</p>
           <div style={{ marginBottom: 12 }}>
             <BoardPicker numPlayers={picked.length} presetId={presetId} onPick={setPresetId} />
           </div>
@@ -74,14 +74,14 @@ export function Lobby() {
           </div>
           <button className="civ-btn" disabled={!ok} onClick={create}>Create game ({picked.length} players)</button>
           <button className="civ-btn" style={{ marginLeft: 8 }} disabled={!ok} onClick={createVsAi}>vs AI (you = {civById.get(picked[0]!)?.name ?? picked[0]}, rest AI)</button>
-          <p className="civ-lbl" style={{ color: '#999', fontSize: 12 }}>Sign in first so your result vs the AI counts. Fewer AI seats = snappier turns.</p>
-          {invalid.length > 0 && <p style={{ color: '#f2a0a0' }}>{invalid.map((id) => civById.get(id)?.name ?? id).join(', ')} {invalid.length === 1 ? 'is' : 'are'} not available on this board (rules {preset.rule}) — unselect {invalid.length === 1 ? 'it' : 'them'}, or pick another board.</p>}
-          {error && <p style={{ color: '#f88' }}>{error}</p>}
+          <p className="civ-lbl" style={{ color: 'var(--civ-ink3)', fontSize: 12 }}>Sign in first so your result vs the AI counts. Fewer AI seats = snappier turns.</p>
+          {invalid.length > 0 && <p style={{ color: 'var(--civ-bad)' }}>{invalid.map((id) => civById.get(id)?.name ?? id).join(', ')} {invalid.length === 1 ? 'is' : 'are'} not available on this board (rules {preset.rule}) — unselect {invalid.length === 1 ? 'it' : 'them'}, or pick another board.</p>}
+          {error && <p style={{ color: 'var(--civ-bad)' }}>{error}</p>}
         </>
       ) : (
         <>
           <p>Game <code>{created.gameId}</code> created. Send each player their link; open one yourself to start.</p>
-          <p className="civ-lbl" style={{ color: '#ccc' }}>Every nation is played from its own link, and the game waits for whoever is on the clock — starting with choosing start areas. If a player hasn't opened their link yet, the game simply waits for them.</p>
+          <p className="civ-lbl" style={{ color: 'var(--civ-ink2)' }}>Every nation is played from its own link, and the game waits for whoever is on the clock — starting with choosing start areas. If a player hasn't opened their link yet, the game simply waits for them.</p>
           <table style={{ width: '100%', fontSize: 13 }}><tbody>
             {Object.entries(created.invites).map(([seat, url]) => (
               <tr key={seat}>
@@ -154,7 +154,7 @@ export function OnlineGame({ gameId, token }: { gameId: string; token: string })
 
   return (
     <AreaPeekProvider>
-      <div ref={boardRef} style={{ flex: 1, position: 'relative', overflow: 'auto', background: '#0d3a4a' }}>
+      <div ref={boardRef} style={{ flex: 1, position: 'relative', overflow: 'auto', background: view === 'map' ? '#0d3a4a' : 'var(--civ-view)' }}>
         <CombatModal events={s.lastCombats ?? []} you={you} />
         <CalamityModal events={s.phase === 'calamity' ? [] : (s.lastCalamities ?? [])} you={you} />
         {view === 'map'
@@ -221,6 +221,7 @@ export function OnlineGame({ gameId, token }: { gameId: string; token: string })
           <div className="civ-lbl">Turn {s.turn} · you are <b style={{ color: civById.get(you)?.color }}>{civById.get(you)?.name}</b></div>
           <SignInBar leaderboardHref="https://games-hub-5vo.pages.dev/leaderboard?game=advanced-civilization" />
           <button className="civ-btn" onClick={() => downloadLog(s, gameId)}>Download game log</button>
+          <ThemeToggle />
           <BugReport client={client} view={s} />
         </div>
       </div>
@@ -260,5 +261,5 @@ function downloadLog(s: GameState, gameId: string) {
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#eee', fontSize: 18 }}>{children}</div>;
+  return <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--civ-ink)', fontSize: 18 }}>{children}</div>;
 }

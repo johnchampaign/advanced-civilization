@@ -30,10 +30,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: '#eee', padding: 24, textAlign: 'center' }}>
-        <h2 style={{ margin: 0, color: '#ffd23f' }}>Something went wrong</h2>
-        <p style={{ maxWidth: 520, color: '#ccc' }}>The game hit an error and stopped. {this.state.sent ? 'A report was sent automatically — thank you.' : ''} You can reload to continue; recent online moves are saved.</p>
-        <code style={{ fontSize: 12, color: '#f88', maxWidth: 600, overflow: 'auto' }}>{this.state.error.message}</code>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: 'var(--civ-ink)', padding: 24, textAlign: 'center' }}>
+        <h2 style={{ margin: 0, color: 'var(--civ-gold)' }}>Something went wrong</h2>
+        <p style={{ maxWidth: 520, color: 'var(--civ-ink2)' }}>The game hit an error and stopped. {this.state.sent ? 'A report was sent automatically — thank you.' : ''} You can reload to continue; recent online moves are saved.</p>
+        <code style={{ fontSize: 12, color: 'var(--civ-bad)', maxWidth: 600, overflow: 'auto' }}>{this.state.error.message}</code>
         <button className="civ-btn" style={{ fontSize: 16, padding: '10px 18px' }} onClick={() => location.reload()}>Reload</button>
       </div>
     );
@@ -71,29 +71,29 @@ function ReportResponseModal({ r, onDismiss }: { r: MyReport; onDismiss: () => v
   return (
     // Only the button closes it: a stray click beside the box used to dismiss a
     // reply mid-read, and a dismissed reply never pops again (report de35396a).
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(8,6,3,0.78)', display: 'grid', placeItems: 'center', zIndex: 200 }}>
-      <div style={{ background: '#211c14', color: '#eee', padding: 22, borderRadius: 12, border: '2px solid #ffd23f', width: 460, maxWidth: '92vw', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 8px 40px #000' }}>
-        <div style={{ fontSize: 12, color: '#ffd23f', fontWeight: 800, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>Reply to your problem report</div>
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--civ-backdrop)', display: 'grid', placeItems: 'center', zIndex: 200 }}>
+      <div style={{ background: 'var(--civ-dialog)', color: 'var(--civ-ink)', padding: 22, borderRadius: 12, border: '2px solid #ffd23f', width: 460, maxWidth: '92vw', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 8px 40px #000' }}>
+        <div style={{ fontSize: 12, color: 'var(--civ-gold)', fontWeight: 800, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>Reply to your problem report</div>
         {/* Quote the report being answered — with several open, a bare reply
             didn't say which one it was for (report 2801a936). */}
-        <div style={{ fontSize: 12, color: '#9a8d6a', marginBottom: 4 }}>You wrote{reportDate(r.createdAt)}:</div>
-        <div style={{ fontSize: 13, color: '#cfc7b4', fontStyle: 'italic', lineHeight: 1.45, whiteSpace: 'pre-wrap', borderLeft: '3px solid #7a4a18', paddingLeft: 10, marginBottom: 12, maxHeight: '22vh', overflowY: 'auto' }}>{reportText(r.message)}</div>
-        <div style={{ fontSize: 12, color: '#9a8d6a', marginBottom: 4 }}>Our reply:</div>
-        <div style={{ fontSize: 14, color: '#ece4d2', lineHeight: 1.55, whiteSpace: 'pre-wrap', marginBottom: 16 }}>{resolutionNote(r.resolution)}</div>
+        <div style={{ fontSize: 12, color: 'var(--civ-ink3)', marginBottom: 4 }}>You wrote{reportDate(r.createdAt)}:</div>
+        <div style={{ fontSize: 13, color: 'var(--civ-ink2)', fontStyle: 'italic', lineHeight: 1.45, whiteSpace: 'pre-wrap', borderLeft: '3px solid #7a4a18', paddingLeft: 10, marginBottom: 12, maxHeight: '22vh', overflowY: 'auto' }}>{reportText(r.message)}</div>
+        <div style={{ fontSize: 12, color: 'var(--civ-ink3)', marginBottom: 4 }}>Our reply:</div>
+        <div style={{ fontSize: 14, color: 'var(--civ-ink2)', lineHeight: 1.55, whiteSpace: 'pre-wrap', marginBottom: 16 }}>{resolutionNote(r.resolution)}</div>
         {answer !== null && (
           <div style={{ marginBottom: 12 }}>
             <textarea autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} placeholder="Your answer…"
-              style={{ width: '100%', boxSizing: 'border-box', background: '#2d2619', color: '#eee', border: '1px solid #7a4a18', borderRadius: 6, padding: 8, fontSize: 14, fontFamily: 'inherit' }} />
+              style={{ width: '100%', boxSizing: 'border-box', background: 'var(--civ-input)', color: 'var(--civ-ink)', border: '1px solid #7a4a18', borderRadius: 6, padding: 8, fontSize: 14, fontFamily: 'inherit' }} />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
               <button className="civ-btn" onClick={() => setAnswer(null)}>Cancel</button>
               <button className="civ-btn" disabled={!answer.trim() || sending === 'sending'} onClick={send} style={{ fontWeight: 700 }}>{sending === 'sending' ? 'Sending…' : 'Send answer'}</button>
             </div>
           </div>
         )}
-        {sending === 'sent' && <div style={{ fontSize: 13, color: '#9fd39a', marginBottom: 10 }}>Sent — thank you! Your answer is in our queue.</div>}
-        {sending === 'failed' && <div style={{ fontSize: 13, color: '#f88', marginBottom: 10 }}>Couldn't send that — check your connection and try again.</div>}
+        {sending === 'sent' && <div style={{ fontSize: 13, color: 'var(--civ-good)', marginBottom: 10 }}>Sent — thank you! Your answer is in our queue.</div>}
+        {sending === 'failed' && <div style={{ fontSize: 13, color: 'var(--civ-bad)', marginBottom: 10 }}>Couldn't send that — check your connection and try again.</div>}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 12, color: '#9a8d6a' }}>Every reply stays listed under "Report a problem" in the game.</span>
+          <span style={{ fontSize: 12, color: 'var(--civ-ink3)' }}>Every reply stays listed under "Report a problem" in the game.</span>
           <div style={{ display: 'flex', gap: 8 }}>
             {answer === null && sending !== 'sent' && <button className="civ-btn" onClick={() => { setAnswer(''); setSending('idle'); }} style={{ padding: '8px 14px' }}>Write back</button>}
             <button className="civ-btn" onClick={onDismiss} style={{ padding: '8px 18px', fontWeight: 700 }}>Thanks</button>
@@ -124,13 +124,13 @@ function Root() {
   else if (mode === 'hotseat') body = <App />;
   else if (mode === 'online') body = <Lobby />;
   else body = (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, color: '#eee' }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, color: 'var(--civ-ink)' }}>
       <h1 style={{ margin: 0 }}>Advanced Civilization</h1>
       <div style={{ display: 'flex', gap: 12 }}>
         <button className="civ-btn" style={{ fontSize: 16, padding: '10px 18px' }} onClick={() => setMode('hotseat')}>Local hotseat + AI</button>
         <button className="civ-btn" style={{ fontSize: 16, padding: '10px 18px' }} onClick={() => setMode('online')}>Online multiplayer</button>
       </div>
-      <p className="civ-lbl" style={{ color: '#aaa', maxWidth: 560, textAlign: 'center' }}>
+      <p className="civ-lbl" style={{ color: 'var(--civ-ink3)', maxWidth: 560, textAlign: 'center' }}>
         Hotseat runs entirely in your browser and auto-saves on this device — an interrupted game can be resumed from its setup screen.
         Online multiplayer creates a shareable game with a link per seat; online games (including vs AI) live on the server, so you can
         close the tab and pick them up any time, from any device — and signed-in results count on the leaderboard.

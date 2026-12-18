@@ -908,3 +908,53 @@ describe('heuristic AI: taking calamity losses', () => {
     expect(act).toEqual({ type: 'chooseCities', areas: [big] });
   });
 });
+
+describe('heuristic AI: Civil War factions weigh cities at their worth (report 82b2876f)', () => {
+  /** Egypt: 45 tokens and 4 cities (65 unit points), holding Civil War;
+   *  Babylon, with every piece in stock, is the beneficiary (§30.411). */
+  function atCivilWar(): GameState {
+    const s = createGame({ players: ['egypt', 'babylon'], seed: 1, maxTurns: 60 });
+    s.areas = { 'upper-egypt': { tokens: { egypt: 45 } } };
+    for (const aid of ['memphis', 'tanis', 'sais', 'thebes']) s.areas[aid] = { tokens: {}, city: 'egypt' };
+    const e = s.players['egypt']!; e.stock = pieceCounts.tokens - 45; e.citiesAvailable = pieceCounts.cities - 4; e.advances = []; e.hand = { 'calamity:civilwar': 1 };
+    const b = s.players['babylon']!; b.stock = pieceCounts.tokens; b.citiesAvailable = pieceCounts.cities; b.advances = []; b.hand = {};
+    s.calamityTradedFrom = {};
+    s.phase = 'trade'; s.activeOrder = [...s.seating]; s.actedThisPhase = [];
+    s.negotiation = { turnPointer: 0, passStreak: 0, actions: 0, nextOfferId: 0, offers: [], completed: [] };
+    let t = s;
+    while (t.phase === 'trade') t = adapter.applyAction(t, { type: 'pass' }, adapter.currentActor(t)!);
+    expect(t.pendingCivilWar?.stage).toBe('victimSelect');
+    return t;
+  }
+
+  it('as the victim, keeps the faction with the cities over a bigger pile of tokens', async () => {
+    // The beneficiary fills the first faction with 35 points of tokens, leaving
+    // 10 tokens and all 4 cities (30 points) in the second.
+    let s = atCivilWar();
+    s = adapter.applyAction(s, { type: 'civilWarSelect', tokens: { 'upper-egypt': 15 }, cities: [] }, 'egypt');
+    s = adapter.applyAction(s, { type: 'civilWarSelect', tokens: { 'upper-egypt': 20 }, cities: [] }, 'babylon');
+    expect(s.pendingCivilWar?.stage).toBe('victimKeep');
+    const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
+    expect(action).toEqual({ type: 'civilWarKeep', faction: 2 });
+  });
+
+  it('as the beneficiary, balances the factions instead of handing the victim every city', async () => {
+    let s = atCivilWar();
+    s = adapter.applyAction(s, { type: 'civilWarSelect', tokens: { 'upper-egypt': 15 }, cities: [] }, 'egypt');
+    const action = await ai.selectAction({ state: s, actor: 'babylon', adapter, rng: new Rng(1) });
+    expect(action.type).toBe('civilWarSelect');
+    if (action.type !== 'civilWarSelect') return;
+    // The first faction (15 tokens so far) is the one the victim will keep if it
+    // holds all four cities; the old pick put every city there.
+    expect(action.cities.length).toBeGreaterThan(0);
+    expect(action.cities.length).toBeLessThan(3);
+    s = adapter.applyAction(s, action, 'babylon');
+    s = adapter.applyAction(s, await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) }), 'egypt');
+    // Babylon annexes at least a city and 40 tokens' worth (a city counted as 10);
+    // before, the victim kept all four cities and Babylon got 30 bare tokens.
+    const babylonCities = Object.values(s.areas).filter((a) => a.city === 'babylon').length;
+    const babylonTokens = Object.values(s.areas).reduce((t, a) => t + (a.tokens['babylon'] ?? 0), 0);
+    expect(babylonCities).toBeGreaterThanOrEqual(1);
+    expect(babylonTokens + 10 * babylonCities).toBeGreaterThanOrEqual(40);
+  });
+});

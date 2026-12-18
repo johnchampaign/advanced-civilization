@@ -83,12 +83,12 @@ export class HeuristicAI implements PlayerController<GameState, Action, PlayerId
           const pul = state.pendingUnitLoss!;
           return pul.mode === 'remove' ? planUnitLoss(state, actor, pul, unitChoice.grainCommit) : unitChoice;
         }
-        // §30.41 Civil War: faction selection (victim offers cheapest / beneficiary
-        // grabs strongest) and which faction to keep — take the engine's suggestion.
+        // §30.41 Civil War: faction selection and which faction to keep, weighing
+        // cities at their real worth (planCivilWarSelect / planCivilWarKeep).
         const cwSelect = actions.find((a) => a.type === 'civilWarSelect');
-        if (cwSelect) return cwSelect;
+        if (cwSelect) return planCivilWarSelect(state) ?? cwSelect;
         const cwKeep = actions.find((a) => a.type === 'civilWarKeep');
-        if (cwKeep) return cwKeep;
+        if (cwKeep) return planCivilWarKeep(state) ?? cwKeep;
         // §30.221/.514/.91: city selections (Treachery/Flood/Piracy) — take the
         // engine's suggested pick (self-loss = cheapest; adversarial = leaders).
         const pick = actions.find((a) => a.type === 'pickAreas');
@@ -579,6 +579,81 @@ function planMovement(state: GameState, actor: PlayerId, aggressive: boolean, de
   }
 
   return moves.length ? { type: 'move', moves } : null;
+}
+
+// ---- Civil War ----------------------------------------------------------
+//
+// §30.41: the victim picks 15+ unit points for the first faction, the
+// beneficiary adds 20, and the victim keeps either faction; the beneficiary
+// annexes the other. The engine's defaults counted a city as its 5 unit points,
+// so a victim kept whichever faction had more points: a human beneficiary filled
+// the first faction with tokens, the victim kept that pile, and every city went
+// to the human. And an AI beneficiary grabbed the cities for the first faction,
+// which the victim then kept (report 82b2876f: Asia annexed 4 points). Counting
+// a city as 10 tokens, the victim keeps the faction worth more, the beneficiary
+// balances the two (it gets the lesser), and the victim picks expecting that.
+// In 64 mixed 8-nation games: +35 and +61 points a nation, games even.
+
+/** A city's worth in tokens when weighing Civil War factions: it costs 6 to 12
+ *  tokens to build and brings a trade card every turn. */
+const CIVIL_WAR_CITY_WORTH = 10;
+const cwValue = (t: number, c: number) => t + CIVIL_WAR_CITY_WORTH * c;
+type CwInv = { tokens: Record<string, number>; cities: string[] };
+const cwCount = (u: CwInv) => ({ t: Object.values(u.tokens).reduce((a, b) => a + b, 0), c: u.cities.length });
+function cwInventory(state: GameState, victim: PlayerId, minus?: CwInv): CwInv {
+  const tokens: Record<string, number> = {}; const cities: string[] = [];
+  for (const [aid, a] of Object.entries(state.areas)) {
+    const n = (a.tokens[victim] ?? 0) - (minus?.tokens[aid] ?? 0);
+    if (n > 0) tokens[aid] = n;
+    if (a.city === victim && !minus?.cities.includes(aid)) cities.push(aid);
+  }
+  return { tokens, cities };
+}
+/** Ways to make exactly `pts` unit points from t tokens and c cities: [cities, tokens]. */
+function cwSplits(pts: number, t: number, c: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let k = 0; k <= c; k++) { const n = pts - 5 * k; if (n >= 0 && n <= t) out.push([k, n]); }
+  return out;
+}
+/** The beneficiary's best completion of the first faction: it gets whichever
+ *  faction the victim doesn't keep, so it balances their worth. */
+function cwBestAdd(f1: { t: number; c: number }, rest: { t: number; c: number }, pts: number): [number, number] | null {
+  let best: [number, number] | null = null, bv = -Infinity;
+  for (const [k, n] of cwSplits(pts, rest.t, rest.c)) {
+    const v = Math.min(cwValue(f1.t + n, f1.c + k), cwValue(rest.t - n, rest.c - k));
+    if (v > bv) { bv = v; best = [k, n]; }
+  }
+  return best;
+}
+function cwPick(inv: CwInv, k: number, n: number): { tokens: Record<string, number>; cities: string[] } {
+  const tokens: Record<string, number> = {}; let need = n;
+  for (const [aid, m] of Object.entries(inv.tokens)) { const x = Math.min(need, m); if (x > 0) { tokens[aid] = x; need -= x; } }
+  return { tokens, cities: inv.cities.slice(0, k) };
+}
+function planCivilWarSelect(state: GameState): Action | null {
+  const cw = state.pendingCivilWar; if (!cw) return null;
+  if (cw.stage === 'victimSelect') {
+    const inv = cwInventory(state, cw.victim); const all = cwCount(inv);
+    let best: [number, number] | null = null, bv = -Infinity;
+    for (const [k, n] of cwSplits(cw.victimPoints, all.t, all.c)) {
+      const f1 = { t: n, c: k }, rest = { t: all.t - n, c: all.c - k };
+      const add = cwBestAdd(f1, rest, cw.beneficiaryPoints); if (!add) continue;
+      const v = Math.max(cwValue(f1.t + add[1], f1.c + add[0]), cwValue(rest.t - add[1], rest.c - add[0]));
+      if (v > bv) { bv = v; best = [k, n]; }
+    }
+    return best ? { type: 'civilWarSelect', ...cwPick(inv, best[0], best[1]) } : null;
+  }
+  if (cw.stage === 'beneficiarySelect') {
+    const inv = cwInventory(state, cw.victim, cw.faction1);
+    const add = cwBestAdd(cwCount(cw.faction1), cwCount(inv), cw.beneficiaryPoints);
+    return add ? { type: 'civilWarSelect', ...cwPick(inv, add[0], add[1]) } : null;
+  }
+  return null;
+}
+function planCivilWarKeep(state: GameState): Action | null {
+  const cw = state.pendingCivilWar; if (!cw?.faction2) return null;
+  const a = cwCount(cw.faction1), b = cwCount(cw.faction2);
+  return { type: 'civilWarKeep', faction: cwValue(a.t, a.c) >= cwValue(b.t, b.c) ? 1 : 2 };
 }
 
 // ---- Ninth stack -----------------------------------------------------------

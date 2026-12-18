@@ -1149,7 +1149,9 @@ function runAstAdjustment(s: GameState): void {
         log(s, 'ast.finish', id, `${id} reached the finish square at AST space ${p.astSpace}!`, { space: p.astSpace });
       }
     } else {
-      log(s, 'ast.frozen', id, `${id} is frozen on the AST (epoch entry requirements unmet).`, { space: p.astSpace });
+      const missing = epochShortfall(s, id, nextEpoch, nextSpace);
+      const into = nextEpoch.id === p.epoch ? `the next ${nextEpoch.name} space` : `the ${nextEpoch.name}`;
+      log(s, 'ast.frozen', id, `${id} is frozen on the AST at space ${p.astSpace} — entering ${into} needs ${missing.join(', ')} (§33.2).`, { space: p.astSpace, missing });
     }
   }
 }
@@ -2243,12 +2245,21 @@ function isFinishSpace(civId: PlayerId, space: number): boolean {
 }
 
 function canEnterEpoch(s: GameState, id: PlayerId, epoch: typeof epochs[number], nextSpace: number): boolean {
+  return epochShortfall(s, id, epoch, nextSpace).length === 0;
+}
+
+/** What the nation still lacks to step onto `nextSpace` (§33.2); empty when it may. */
+function epochShortfall(s: GameState, id: PlayerId, epoch: typeof epochs[number], nextSpace: number): string[] {
   const p = player(s, id);
   const req = epoch.requirements;
   const cities = cityCount(s, id);
-  if (req.cities && cities < req.cities) return false;
-  if (req.cards && p.advances.length < req.cards) return false;
-  if (req.cardGroups && cardGroupsHeld(p.advances).size < req.cardGroups) return false;
+  const missing: string[] = [];
+  if (req.cities && cities < req.cities) missing.push(`${req.cities} cities (has ${cities})`);
+  if (req.cards && p.advances.length < req.cards) missing.push(`${req.cards} advances (has ${p.advances.length})`);
+  if (req.cardGroups) {
+    const groups = cardGroupsHeld(p.advances).size;
+    if (groups < req.cardGroups) missing.push(req.cardGroups >= 5 ? `an advance in all 5 colour groups (has ${groups})` : `advances in ${req.cardGroups} colour groups (has ${groups})`);
+  }
   if (req.perSpaceCardValue) {
     // §33.25: card face value must at least equal the space's printed point value.
     // Use this nation's per-space Late Iron Age thresholds when known, else the
@@ -2261,9 +2272,10 @@ function canEnterEpoch(s: GameState, id: PlayerId, epoch: typeof epochs[number],
     // back to the generic space*100.
     const idx = thr ? nextSpace - (track.finishSpace - thr.length) : 0;
     const need = thr ? (idx >= 0 && idx < thr.length ? thr[idx]! : 0) : nextSpace * track.pointsPerSpace;
-    if (advancesFaceValue(p.advances) < need) return false;
+    const have = advancesFaceValue(p.advances);
+    if (have < need) missing.push(`${need} points of advances (has ${have})`);
   }
-  return true;
+  return missing;
 }
 
 // ---- Normalization: run auto phases until an interactive decision ---------

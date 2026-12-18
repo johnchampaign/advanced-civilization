@@ -84,6 +84,17 @@ describe('AST advancement & epoch gating (§33)', () => {
     expect(s.players['egypt']!.astSpace).toBe(3); // frozen
   });
 
+  it('says which Early Iron Age requirement a frozen nation still lacks (§33.24)', () => {
+    // Report 6aa06ccb: every nation sat on the last Late Bronze space and the log
+    // only said "requirements unmet". Egypt's Early Iron starts at space 10.
+    const eight = ['mysticism', 'pottery', 'clothmaking', 'astronomy', 'literacy', 'engineering', 'medicine', 'agriculture'];
+    const s = astScenario({ astSpace: 9, epoch: 'lateBronze', cities: 5, advances: eight });
+    expect(s.players['egypt']!.astSpace).toBe(9);
+    const line = s.log.find((e) => e.kind === 'ast.frozen' && e.side === 'egypt');
+    expect(line?.msg).toContain('Early Iron Age');
+    expect(line?.msg).toContain('9 advances (has 8)');
+  });
+
   it('enters the Early Bronze Age with 2 cities', () => {
     const s = astScenario({ astSpace: 3, epoch: 'stone', cities: 2 });
     expect(s.players['egypt']!.astSpace).toBe(4);

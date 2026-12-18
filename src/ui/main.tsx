@@ -53,6 +53,21 @@ function reportDate(createdAt: string): string {
 /** "Reply to your problem report" — pops on game open when a report this device
  *  filed has been resolved with a note (one pop per reply, tracked in storage). */
 function ReportResponseModal({ r, onDismiss }: { r: MyReport; onDismiss: () => void }) {
+  // Answer this reply right here, before the next one pops (report 525be7fc).
+  // It files as a new report that quotes what it answers, so it lands in the
+  // same queue and its own reply comes back the usual way.
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [sending, setSending] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  const send = () => {
+    const text = (answer ?? '').trim();
+    if (!text) return;
+    setSending('sending');
+    const quote = (t: string) => t.slice(0, 600).split('\n').map((l) => `> ${l}`).join('\n');
+    submitStandaloneReport('', {
+      message: `${text}\n\n(Answering our reply to report ${r.reportId.slice(0, 8)})\nThey wrote:\n${quote(reportText(r.message))}\nWe replied:\n${quote(resolutionNote(r.resolution))}`,
+      severity: 'feedback', category: REPORT_CATEGORY, clientBuild: 'web-ui-reply', userAgent: navigator.userAgent,
+    }).then(() => { setSending('sent'); setAnswer(null); }).catch(() => setSending('failed'));
+  };
   return (
     // Only the button closes it: a stray click beside the box used to dismiss a
     // reply mid-read, and a dismissed reply never pops again (report de35396a).
@@ -65,9 +80,24 @@ function ReportResponseModal({ r, onDismiss }: { r: MyReport; onDismiss: () => v
         <div style={{ fontSize: 13, color: '#cfc7b4', fontStyle: 'italic', lineHeight: 1.45, whiteSpace: 'pre-wrap', borderLeft: '3px solid #7a4a18', paddingLeft: 10, marginBottom: 12, maxHeight: '22vh', overflowY: 'auto' }}>{reportText(r.message)}</div>
         <div style={{ fontSize: 12, color: '#9a8d6a', marginBottom: 4 }}>Our reply:</div>
         <div style={{ fontSize: 14, color: '#ece4d2', lineHeight: 1.55, whiteSpace: 'pre-wrap', marginBottom: 16 }}>{resolutionNote(r.resolution)}</div>
+        {answer !== null && (
+          <div style={{ marginBottom: 12 }}>
+            <textarea autoFocus value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} placeholder="Your answer…"
+              style={{ width: '100%', boxSizing: 'border-box', background: '#2d2619', color: '#eee', border: '1px solid #7a4a18', borderRadius: 6, padding: 8, fontSize: 14, fontFamily: 'inherit' }} />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+              <button className="civ-btn" onClick={() => setAnswer(null)}>Cancel</button>
+              <button className="civ-btn" disabled={!answer.trim() || sending === 'sending'} onClick={send} style={{ fontWeight: 700 }}>{sending === 'sending' ? 'Sending…' : 'Send answer'}</button>
+            </div>
+          </div>
+        )}
+        {sending === 'sent' && <div style={{ fontSize: 13, color: '#9fd39a', marginBottom: 10 }}>Sent — thank you! Your answer is in our queue.</div>}
+        {sending === 'failed' && <div style={{ fontSize: 13, color: '#f88', marginBottom: 10 }}>Couldn't send that — check your connection and try again.</div>}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <span style={{ fontSize: 12, color: '#9a8d6a' }}>Every reply stays listed under "Report a problem" in the game.</span>
-          <button className="civ-btn" onClick={onDismiss} style={{ padding: '8px 18px', fontWeight: 700 }}>Thanks</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {answer === null && sending !== 'sent' && <button className="civ-btn" onClick={() => { setAnswer(''); setSending('idle'); }} style={{ padding: '8px 14px' }}>Write back</button>}
+            <button className="civ-btn" onClick={onDismiss} style={{ padding: '8px 18px', fontWeight: 700 }}>Thanks</button>
+          </div>
         </div>
       </div>
     </div>
@@ -86,7 +116,7 @@ function Root() {
   const [replies, setReplies] = useState<MyReport[]>([]);
   useEffect(() => { fetchUnseenResponses('').then(setReplies).catch(() => {}); }, []);
   const reply = replies[0];
-  const modal = reply ? <ReportResponseModal r={reply} onDismiss={() => { markResponseSeen(reply.reportId); setReplies((rs) => rs.slice(1)); }} /> : null;
+  const modal = reply ? <ReportResponseModal key={reply.reportId} r={reply} onDismiss={() => { markResponseSeen(reply.reportId); setReplies((rs) => rs.slice(1)); }} /> : null;
 
   const [mode, setMode] = useState<'menu' | 'hotseat' | 'online'>('menu');
   let body: React.ReactNode;

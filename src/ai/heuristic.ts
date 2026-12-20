@@ -1028,20 +1028,21 @@ function alsoWantedSpares(hand: Record<string, number>, o: { wants: string[]; gi
   return out;
 }
 
-/** What we count each card of a reply for when it isn't named: it may be a bluff. */
-const UNNAMED_CARD_WORTH = 2;
-
-/** Whether swapping `give` for a reply's named cards (plus its unnamed ones at
- *  UNNAMED_CARD_WORTH) keeps our hand's set value. Offloading a calamity pays for
- *  itself. */
+/** Whether swapping `give` for a reply's named cards alone keeps our hand's set
+ *  value. Its unnamed cards count for nothing: about two computer bundles in
+ *  five hide a calamity there, and keeping a slightly poorer hand beats taking
+ *  that risk (report cd26d8c5). Counting them at 2 apiece lost to this in all six sets of
+ *  a mixed A/B: 73 of 128 games, +69 points a nation with 8 nations and +142
+ *  with 4. Offloading a calamity pays for itself.
+ *  Tried alongside and dropped: the leader leaving the market after one deal
+ *  (worse; no better when only near the end), and refusing to deal with the
+ *  leader near the end (much worse). */
 function dealPaysUs(hand: Record<string, number>, give: TradeBundle, reply: TradeBundle): boolean {
   if (Object.keys(give.actual).some(isCal)) return true;
   const after = { ...hand };
   for (const [c, k] of Object.entries(give.actual)) after[c] = (after[c] ?? 0) - k;
-  const face = bundleFace(reply);
-  let unnamed = face.count;
-  for (const [c, k] of Object.entries(face.guaranteed)) { after[c] = (after[c] ?? 0) + k; unnamed -= k; }
-  return handValue(after) + UNNAMED_CARD_WORTH * Math.max(0, unnamed) >= handValue(hand);
+  for (const [c, k] of Object.entries(bundleFace(reply).guaranteed)) after[c] = (after[c] ?? 0) + k;
+  return handValue(after) >= handValue(hand);
 }
 
 /** Whether `partner`'s bundle might be handing back a calamity we slipped them

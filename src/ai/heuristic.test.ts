@@ -344,6 +344,22 @@ describe('AI trade negotiation (open-offer board)', () => {
     expect(taken.type).toBe('acceptResponse');
   });
 
+  it("won't give up hand value for an unnamed card, which may be a calamity (report cd26d8c5)", async () => {
+    // Egypt's two Iron and an Ochre are worth 9. Two Papyrus are worth 8, so the
+    // deal only pays if the third, unnamed card is good; two Salt (12) pay anyway.
+    const answer = async (named: string) => {
+      const s = tradeState({ egypt: { iron: 2, ochre: 1 }, babylon: { [named]: 2, 'calamity:epidemic': 1 } });
+      s.negotiation.offers = [{
+        id: 1, from: 'egypt', wants: ['timber'],
+        give: { actual: { iron: 2, ochre: 1 }, declared: { iron: 2 }, count: 3, claimed: { ochre: 1 } },
+        responses: [{ from: 'babylon', give: { actual: { [named]: 2, 'calamity:epidemic': 1 }, declared: { [named]: 2 }, count: 3, claimed: { hides: 1 } } }],
+      }];
+      return (await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) })).type;
+    };
+    expect(await answer('papyrus')).not.toBe('acceptResponse');
+    expect(await answer('salt')).toBe('acceptResponse');
+  });
+
   it("won't take unnamed cards from a nation it just slipped a calamity to (report f36dc5b2)", async () => {
     const s = tradeState({ egypt: { ochre: 2, gems: 1, 'calamity:treachery': 1 }, babylon: { iron: 1, salt: 1, ochre: 1, gems: 1 } });
     const real = { from: 'egypt' as PlayerId, give: { actual: { gems: 1, 'calamity:treachery': 1, ochre: 1 }, declared: { gems: 1, ochre: 1 }, count: 3, claimed: { ochre: 1 } } };

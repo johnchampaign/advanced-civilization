@@ -70,12 +70,18 @@ export function BoardPicker({ numPlayers, presetId, onPick }: { numPlayers: numb
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', maxWidth: 700 }}>
         {presets.map((b) => (
           <button key={b.id} className={`civ-btn ${sel.id === b.id ? 'on' : ''}`} onClick={() => onPick(b.id)}
-            title={b.rule === 'house' ? 'Every board and nation (house variant)' : `Rules ${b.rule}: ${b.tokensPerPlayer} tokens per player`}
+            title={b.id === 'main-only' ? 'House variant: the main board alone, without the Western Extension' : b.rule === 'house' ? 'Every board and nation (house variant)' : `Rules ${b.rule}: ${b.tokensPerPlayer} tokens per player`}
             style={{ fontWeight: sel.id === b.id ? 700 : 400, opacity: sel.id === b.id ? 1 : 0.7 }}>
             {sel.id === b.id ? '● ' : ''}{b.label} <span style={{ color: '#aaa' }}>· {b.tokensPerPlayer} tokens{b.rule !== 'house' ? ` · ${b.rule}` : ''}</span>
           </button>
         ))}
       </div>
+      {sel.id === 'main-only' && numPlayers >= 7 && (
+        <div style={{ fontSize: 12, color: 'var(--civ-amber)', maxWidth: 560, textAlign: 'center' }}>
+          {numPlayers} nations on the main board alone is very crowded: most nations are left with little land and few cities.
+          The rules add the Western Extension for 7 or 8 players.
+        </div>
+      )}
     </div>
   );
 }
@@ -135,7 +141,7 @@ function CivSetup({ onStart, initial }: { onStart: (human: PlayerId, opponents: 
       <button className="civ-btn" disabled={!ok} style={{ fontSize: 16, padding: '10px 22px', fontWeight: 700 }} onClick={() => onStart(human, opps, preset.id)}>Begin as {civById.get(human)?.name} →</button>
       {invalid.length > 0
         ? <p className="civ-lbl" style={{ color: 'var(--civ-bad)', maxWidth: 560, textAlign: 'center' }}>{invalid.map((id) => civById.get(id)?.name ?? id).join(', ')} {invalid.length === 1 ? 'is' : 'are'} not available on this board (rules {preset.rule}) — unselect {invalid.length === 1 ? 'it' : 'them'}, or pick another board.</p>
-        : <p className="civ-lbl" style={{ color: 'var(--civ-ink3)', maxWidth: 560, textAlign: 'center' }}>You play {civById.get(human)?.name}; the others are run by the AI. Choose 1–7 opponents. {preset.rule !== 'house' ? `Rules ${preset.rule}: ${preset.tokensPerPlayer} tokens per player.` : 'Full map: every nation, 55 tokens.'}</p>}
+        : <p className="civ-lbl" style={{ color: 'var(--civ-ink3)', maxWidth: 560, textAlign: 'center' }}>You play {civById.get(human)?.name}; the others are run by the AI. Choose 1–7 opponents. {preset.rule !== 'house' ? `Rules ${preset.rule}: ${preset.tokensPerPlayer} tokens per player.` : preset.id === 'main-only' ? `House variant: main board only, ${preset.tokensPerPlayer} tokens per player.` : `Full map: every nation, ${preset.tokensPerPlayer} tokens per player.`}</p>}
       <PlayCount />
       <ThemeToggle />
     </div>

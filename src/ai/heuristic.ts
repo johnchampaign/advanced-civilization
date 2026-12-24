@@ -312,6 +312,16 @@ const rivalsIn = (state: GameState, actor: PlayerId, aid: string) => {
   return !!a && ((!!a.city && a.city !== actor) || Object.entries(a.tokens).some(([o, n]) => o !== actor && n > 0));
 };
 
+/** Population, on top of the 2 tokens each city in play needs, at which a
+ *  nation with no city site in reach puts 12 tokens into a city on open land
+ *  (§25.2). It was 30, which nations averaging 26 tokens rarely reached: on
+ *  about 40% of turns they built nothing, often with 12 tokens to hand (report
+ *  e60eddc9). In 64 mixed games on the standard 8-nation board 18 beat 30 in
+ *  all four seed sets, +76 points a nation on average and 44 games to 20; on
+ *  the main board alone it was even (+25, 32 of 64). 14 was no better than 30
+ *  (16 games). */
+const FIELD_CITY_POP = 18;
+
 /** The whole movement turn as one order set. Each token moves once, so the plan
  *  only ever moves tokens that started the phase in an area (`free`), while
  *  `after` tracks where everything ends up.
@@ -446,7 +456,7 @@ function planMovement(state: GameState, actor: PlayerId, aggressive: boolean, de
       .sort((x, y) => (after[y] ?? 0) - (after[x] ?? 0));
     if (!sites.some((site) => tryGather(site, 6))) break;
   }
-  if (targets.size === 0 && p.citiesAvailable > 0 && pop >= 30 + 2 * cities) {
+  if (targets.size === 0 && p.citiesAvailable > 0 && pop >= FIELD_CITY_POP + 2 * cities) {
     const fields = areaIds.filter((aid) => open(aid) && !citySiteIn(state, aid) && gatherable(aid) >= 12)
       .sort((x, y) => (after[y] ?? 0) - (after[x] ?? 0));
     fields.some((aid) => tryGather(aid, 12));

@@ -487,6 +487,18 @@ describe('heuristic AI: movement and advances (reports 341f4378 / 9b9885cd)', ()
     expect(seeded.length).toBeGreaterThan(0);
   });
 
+  it('builds on open land with 12 tokens when no city site is in reach (§25.2, report e60eddc9)', async () => {
+    // Every Nile city site already holds a city. 22 tokens can put 12 into
+    // another on open land and leave enough to support both of Egypt's.
+    const s = at('movement', { 'upper-egypt': 12, 'western-desert': 4, 'eastern-desert': 1, sinai: 1, siwa: 1, libya: 1, gaza: 1, nubia: 1 });
+    s.areas['memphis'] = { tokens: {}, city: 'egypt' };
+    s.players['egypt']!.citiesAvailable -= 1;
+    for (const aid of ['alexandria', 'tanis', 'thebes', 'fayum', 'buhen', 'petra', 'jerusalem']) s.areas[aid] = { tokens: {}, city: 'babylon' };
+    const t = adapter.applyAction(s, await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) }), 'egypt');
+    const full = Object.keys(t.areas).filter((aid) => (t.areas[aid]!.tokens['egypt'] ?? 0) >= 12 && !areaById.get(aid)!.isCitySite);
+    expect(full.length).toBe(1);
+  });
+
   it('storms a rival city it can take (§24.3)', async () => {
     // Babylon's city in Memphis, ringed by egypt's tokens; egypt has no city
     // pieces left to build, so its spare strength goes into an assault.

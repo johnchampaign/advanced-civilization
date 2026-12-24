@@ -78,8 +78,7 @@ export function BoardPicker({ numPlayers, presetId, onPick }: { numPlayers: numb
       </div>
       {sel.id === 'main-only' && numPlayers >= 7 && (
         <div style={{ fontSize: 12, color: 'var(--civ-amber)', maxWidth: 560, textAlign: 'center' }}>
-          {numPlayers} nations on the main board alone is very crowded: most nations are left with little land and few cities.
-          The rules add the Western Extension for 7 or 8 players.
+          {numPlayers} nations share less land on the main board alone. The rules add the Western Extension for 7 or 8 players.
         </div>
       )}
     </div>

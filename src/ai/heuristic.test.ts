@@ -499,6 +499,22 @@ describe('heuristic AI: movement and advances (reports 341f4378 / 9b9885cd)', ()
     expect(full.length).toBe(1);
   });
 
+  it('never ships leftover tokens into its own city, where they would be lost (§26.1, report 0eb57050)', async () => {
+    // Thrace's stack at Ionia, its cities at Troy and Sardes, and Babylon on
+    // every other area: the empty city areas looked like the best land in reach.
+    const s = createGame({ players: ['thrace', 'babylon'], seed: 1, maxTurns: 60 });
+    s.areas = Object.fromEntries([...areaById.values()].filter((a) => !a.isWater).map((a) => [a.id, { tokens: { babylon: 1 } }]));
+    s.areas['ionia'] = { tokens: { thrace: 5 }, ships: { thrace: 1 } };
+    s.areas['galatia'] = { tokens: { thrace: 2 } };
+    s.areas['lycia'] = { tokens: { thrace: 2 } };
+    for (const aid of ['troy', 'sardes']) s.areas[aid] = { tokens: {}, city: 'thrace' };
+    const p = s.players['thrace']!;
+    p.stock = pieceCounts.tokens - 9; p.shipsAvailable -= 1; p.citiesAvailable -= 2;
+    s.phase = 'movement'; s.activeOrder = ['thrace', 'babylon']; s.actedThisPhase = [];
+    const t = adapter.applyAction(s, await ai.selectAction({ state: s, actor: 'thrace', adapter, rng: new Rng(1) }), 'thrace');
+    for (const aid of ['troy', 'sardes']) expect(t.areas[aid]!.tokens['thrace'] ?? 0).toBe(0);
+  });
+
   it('storms a rival city it can take (§24.3)', async () => {
     // Babylon's city in Memphis, ringed by egypt's tokens; egypt has no city
     // pieces left to build, so its spare strength goes into an assault.

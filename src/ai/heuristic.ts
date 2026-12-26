@@ -999,6 +999,13 @@ function buildWorthGive(me: { id?: string; hand: Record<string, number>; advance
     cards.push(c);
     worth += commValue(c);
   }
+  // Adding cheapest first can overshoot: Ochre, 2 Salt and Wine for a Gold, when
+  // 2 Salt and Wine already pay. Drop the cards the price doesn't need.
+  for (const c of cards.filter((x) => !isCal(x))) {
+    if (cards.length <= 3 || worth - commValue(c) < target) break;
+    cards.splice(cards.indexOf(c), 1);
+    worth -= commValue(c);
+  }
   if (worth < target || cards.length < 3 || cards.filter((c) => !isCal(c)).length < 2) return null;
   return buildBundle(cards.sort((a, b) => commValue(b) - commValue(a)), me.hand, want);
 }
@@ -1080,13 +1087,18 @@ function mayReturnOurCalamity(state: GameState, actor: PlayerId, partner: Player
  *  cards, paid for with a pile of seven or nine spares, let a human answer with
  *  the cheapest wanted card and take the pile (Mike Scott's 6-nation study:
  *  Egypt once gave nine cards for three Cloth and a calamity). So each offer
- *  asks for one card and gives at most four; if a fair offer for the card it
+ *  asks for one card and gives at most three; if a fair offer for the card it
  *  wants most needs more, it asks for the next one instead. In 64 mixed
  *  8-nation games this beat the AI without it in all four seed sets, +232
  *  points a nation on average and 44 games to 20; capping the size but still
  *  naming alternates did less well (+179). This replaces the alternates added
- *  for report c53fa825. */
-const AI_OFFER_MAX_CARDS = 4;
+ *  for report c53fa825.
+ *  The cap was four until report b5f50579: a player took the four cards and
+ *  gave back three. Three is the fewest §28.3 allows, so no offer gives a card
+ *  away. With buildWorthGive trimming cards the price doesn't need, that beat
+ *  four by 72 points a nation in 64 mixed 8-nation games (37 to 27) and by 112
+ *  in 24 with 5 nations (12 to 12). */
+const AI_OFFER_MAX_CARDS = 3;
 
 /** Offers a computer player posts per trade phase before it only answers others'. */
 const AI_OFFERS_PER_PHASE = 3;

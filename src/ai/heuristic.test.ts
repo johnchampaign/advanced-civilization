@@ -129,17 +129,17 @@ describe('AI trade negotiation (open-offer board)', () => {
     expect(action.type).toBe('postOffer'); // blind — it doesn't peek at babylon's empty hand
   });
 
-  it('offers fair value for what it asks, in four cards at most (reports 257661f3, 66c06b5c)', async () => {
+  it('offers fair value for what it asks, in three cards at most (reports 257661f3, 66c06b5c, b5f50579)', async () => {
     // egypt collects gold, but paying a fair 11 for it from these spares takes
     // seven cards — the pile a human could take for one cheap card. So it asks
-    // for something its spares can pay for fairly in four cards or fewer.
+    // for something its spares can pay for fairly in three cards, the fewest §28.3 allows.
     const s = tradeState({ egypt: { gold: 2, ochre: 3, hides: 2, wine: 1, salt: 1 }, babylon: {} });
     const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
     expect(action.type).toBe('postOffer');
     if (action.type !== 'postOffer') return;
     expect(action.wants).toHaveLength(1);
     expect(action.wants).not.toEqual(['gold']);
-    expect(action.give.count).toBeLessThanOrEqual(4);
+    expect(action.give.count).toBe(3);
     const worth = Object.entries(action.give.actual).reduce((t, [c, k]) => t + k * (commodityById.get(c)?.value ?? 0), 0);
     expect(worth).toBeGreaterThanOrEqual((commodityById.get(action.wants[0]!)?.value ?? 0) + 2); // still fair
   });
@@ -150,7 +150,7 @@ describe('AI trade negotiation (open-offer board)', () => {
     expect(action.type).toBe('postOffer');
     if (action.type !== 'postOffer') return;
     expect(action.wants).toEqual(['gold']);
-    expect(action.give.count).toBeLessThanOrEqual(4);
+    expect(action.give.actual).toEqual({ wine: 1, salt: 2 }); // no Ochre thrown in
     expect(action.give.declared['wine']).toBe(1); // the best card is named (binding)
   });
 

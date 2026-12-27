@@ -709,6 +709,32 @@ export function areaLimitFor(s: GameState, aid: string, owner: PlayerId): number
   return limit;
 }
 
+/** What a pending support choice (§26.32/§30.42) will cost: how many tokens
+ *  short the holder is, what each city would leave behind when reduced (§26.41),
+ *  and the fewest reductions that end the shortfall, best city first. Each
+ *  reduction needs 2 fewer supporting tokens and frees the ones left behind, so
+ *  the order matters: a poor first pick can cost an extra city (report bc69ebcd). */
+export function supportOutlook(s: GameState, sup: PendingSupport): { short: number; leaves: Record<string, number>; plan: string[] } {
+  const id = sup.holder;
+  const all = Object.keys(s.areas).filter((aid) => s.areas[aid]!.city === id);
+  const short = 2 * all.length + sup.lock - populationCount(s, id);
+  let stock = player(s, id).stock;
+  const leaves = Object.fromEntries(all.map((aid) => [aid, Math.min(areaLimitFor(s, aid, id), stock)]));
+  // Newly built cities (the candidates) must all go before any older one.
+  const rank = (aid: string) => (sup.candidates.includes(aid) ? 0 : 1);
+  const site = (aid: string) => (areaById.get(aid)?.isCitySite ? 0 : 1); // a site is cheaper to rebuild
+  const order = [...all].sort((x, y) => rank(x) - rank(y) || leaves[y]! - leaves[x]! || site(x) - site(y));
+  const plan: string[] = [];
+  let left = short;
+  for (const aid of order) {
+    if (left <= 0) break;
+    const back = Math.min(leaves[aid]!, stock);
+    stock -= back; left -= 2 + back;
+    plan.push(aid);
+  }
+  return { short, leaves, plan };
+}
+
 /** §26 Removal of surplus population, then a city-support check.
  *  §26.1: an area containing a city may hold no tokens (the city stands alone,
  *  supported from elsewhere); other areas are capped at their population limit.

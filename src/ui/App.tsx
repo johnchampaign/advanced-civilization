@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { Rng, recordPlay, recordFinish } from 'digital-boardgame-framework';
-import { adapter, createGame, victoryScore, astRank, areaLimitFor, FLOOD_SAFE_SITES, VOLCANO_GROUPS } from '../engine/index.js';
+import { adapter, createGame, victoryScore, astRank, areaLimitFor, supportOutlook, FLOOD_SAFE_SITES, VOLCANO_GROUPS } from '../engine/index.js';
 import type { Action, GameState, PlayerId, CalamityEvent, CombatEvent, TradeBundle } from '../engine/index.js';
 import { advanceById, advances as ALL_ADVANCES, adjacency, areaById, astTrackFor, calamityById, civById, civilizations, commodityById, epochs, playAreas, shipNeighbors, ADVANCE_EFFECTS, CALAMITY_DESC } from '../data/index.js';
 import type { AstTrack } from '../data/index.js';
@@ -1797,7 +1797,7 @@ export function ActionList({ legal, selectedArea, phase, onApply, state, actor }
   if (state.ninthStack?.awaiting) return <NinthStackControls state={state} legal={legal} onApply={onApply} actor={actor} />;
   if (state.pendingDiscard?.holder === actor) return <DiscardControls state={state} onApply={onApply} />;
   if (state.pendingPillage?.length && state.pendingPillage[0]!.attacker === actor) return <PillageControls state={state} legal={legal} onApply={onApply} />;
-  if (state.pendingSupport?.holder === actor) return <SupportControls state={state} legal={legal} onApply={onApply} />;
+  if (state.pendingSupport?.holder === actor) return <SupportControls state={state} onApply={onApply} />;
   // Keyed on the whole choice, not just its stage: a Barbarian horde that ties
   // again on its march is a second 'barbarian' pick, and reusing the first one's
   // selection left the player stuck on the landing area (report d0b9451d).
@@ -2236,18 +2236,22 @@ function PillageControls({ state, legal, onApply }: { state: GameState; legal: A
 
 /** §26.32: short of city support (or hit by Slave Revolt §30.42) — choose which
  *  city to reduce, newly-built cities first. */
-function SupportControls({ state, legal, onApply }: { state: GameState; legal: Action[]; onApply: (a: Action) => void }) {
+function SupportControls({ state, onApply }: { state: GameState; onApply: (a: Action) => void }) {
   const sup = state.pendingSupport!;
   const peek = useAreaPeek();
-  const suggested = (legal.find((a) => a.type === 'chooseCities') as Extract<Action, { type: 'chooseCities' }> | undefined)?.areas[0];
+  // The prompt used to say only "Reduce one", then came back after each click (report bc69ebcd).
+  const { short, leaves, plan } = supportOutlook(state, sup);
   const cities = Object.values(state.areas).filter((a) => a.city === sup.holder).length;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <span className="civ-lbl">{sup.mode === 'slaverevolt' ? '⛓ Slave Revolt' : '🏛 City support'} — you can't support all your cities ({cities}). Reduce one{sup.candidates.length < cities ? ' of your newly-built cities (§26.32)' : ''}:</span>
+      <span className="civ-lbl">{sup.mode === 'slaverevolt' ? '⛓ Slave Revolt' : '🏛 City support'} — you can't support all your cities ({cities}). {plan.length > 1 ? <>At least <b>{plan.length}</b> must be reduced, one at a time. Pick the next one</> : <>Reducing <b>one</b> can be enough. Pick one</>}{sup.candidates.length < cities ? ' of your newly-built cities (§26.32)' : ''}:</span>
+      <span className="civ-lbl" style={{ color: '#cfc7b4' }}>
+        You're {short} supporting token{short === 1 ? '' : 's'} short{sup.lock ? ` (${sup.lock} withheld by the revolt)` : ''}. Each city reduced needs 2 fewer, and the tokens it leaves behind help support the rest, so picking cities that leave more can save another city. The highlighted one saves the most.
+      </span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
         {sup.candidates.map((aid) => (
-          <button key={aid} className={`civ-btn ${suggested === aid ? 'on' : ''}`} style={{ fontSize: 11 }} {...peek(aid)} onClick={() => onApply({ type: 'chooseCities', areas: [aid] })}>
-            {areaById.get(aid)?.name ?? aid}{areaById.get(aid)?.isCitySite ? ' (site)' : ''}
+          <button key={aid} className={`civ-btn ${plan[0] === aid ? 'on' : ''}`} style={{ fontSize: 11 }} {...peek(aid)} onClick={() => onApply({ type: 'chooseCities', areas: [aid] })}>
+            {areaById.get(aid)?.name ?? aid}{areaById.get(aid)?.isCitySite ? ' (site)' : ''} · leaves {leaves[aid] ?? 0}
           </button>
         ))}
       </div>

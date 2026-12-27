@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adapter, createGame, floodPlainOf, FLOOD_SAFE_SITES } from './index.js';
+import { adapter, createGame, floodPlainOf, FLOOD_SAFE_SITES, supportOutlook } from './index.js';
 import { areas, adjacency, areaById, civById, pieceCounts } from '../data/index.js';
 import { cityCount, pieceConservationProblems, populationCount } from './helpers.js';
 import type { Action, GameState, PlayerId } from './types.js';
@@ -369,6 +369,35 @@ describe('advance modifiers on calamities (§30/§32)', () => {
     s = adapter.applyAction(s, { type: 'chooseCities', areas: [s.pendingSupport!.candidates[0]!] }, 'egypt');
     expect(s.pendingSupport).toBeUndefined(); // one reduction was enough
     expect(cityCount(s, 'egypt')).toBe(2); // a flat 15 would have reduced all three
+  });
+
+  it('support outlook: says how many cities must go, and its plan is the shortest (report bc69ebcd)', () => {
+    // 19 tokens, 15 withheld: 4 support 2 of 6 cities, 8 short. A city leaving 3
+    // then one leaving 1 ends it; starting with two that leave 1 costs a third.
+    const three = land.slice(1).find((a) => a.sustains === 3)!.id;
+    const ones = land.slice(1).filter((a) => a.sustains === 1).slice(0, 5).map((a) => a.id);
+    const start = (): GameState => {
+      const s = scenario({
+        tokens: { egypt: { [land[0]!.id]: 19 } },
+        cities: { egypt: [...ones, three] },
+        hands: { egypt: { 'calamity:slaverevolt': 1 } },
+      });
+      let t = s;
+      while (t.phase === 'trade') t = adapter.applyAction(t, { type: 'pass' }, adapter.currentActor(t)!);
+      return t;
+    };
+    const play = (s: GameState, pick: (s: GameState) => string) => {
+      let n = 0;
+      while (s.pendingSupport) { s = adapter.applyAction(s, { type: 'chooseCities', areas: [pick(s)] }, 'egypt'); n++; }
+      return n;
+    };
+    const o = supportOutlook(start(), start().pendingSupport!);
+    expect(o.short).toBe(8);
+    expect(o.leaves[three]).toBe(3);
+    expect(o.plan).toHaveLength(2);
+    expect(o.plan[0]).toBe(three);
+    expect(play(start(), (s) => supportOutlook(s, s.pendingSupport!).plan[0]!)).toBe(2);
+    expect(play(start(), (s) => s.pendingSupport!.candidates.find((c) => c !== three)!)).toBe(3);
   });
 
   it('Earthquake: Engineering reduces a city instead of destroying an area (§30.213)', () => {

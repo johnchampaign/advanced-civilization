@@ -8,7 +8,7 @@ import { civilizations, civById } from '../data/index.js';
 import { availableNations, seatOnBoard, unavailableReason } from '../engine/boards.js';
 import { claimSeat, createCivClient, createNetworkGame, fetchMyReports, realtimeSubscribe, resolutionNote, tokenFromInvite, type MyReport } from '../client/api.js';
 import { REPORT_CATEGORY } from '../report-meta.js';
-import { ActionList, AreaPeekProvider, Board, BoardPicker, CalamityModal, CombatModal, InfoView, MovementControls, ReportModal, StatusPanel, ThemeToggle, UpcomingCalamities, effectiveBoardPreset, legalAreas, nationFocusArea, panelName, phaseLabel, scrollBoardTo, useMovementPlanner, type View } from './App.js';
+import { ActionList, AreaPeekProvider, Board, BoardPicker, CalamityModal, CombatModal, InfoView, MovementControls, ReportModal, StatusPanel, TextSizeToggle, ThemeToggle, UpcomingCalamities, effectiveBoardPreset, legalAreas, nationFocusArea, panelName, phaseLabel, scrollBoardTo, useMovementPlanner, type View } from './App.js';
 
 const API = ''; // same-origin; Vite proxies /api -> the GameServer host
 // Placeholder so the movement-planner hook can run before the game view loads.
@@ -169,14 +169,14 @@ export function OnlineGame({ gameId, token }: { gameId: string; token: string })
             />
           : <InfoView view={view} state={s} focus={you} />}
       </div>
-      <div className="civ-bar" style={{ display: 'flex', gap: 6, padding: 6, minHeight: 170, maxHeight: '42vh' }}>
+      <div className="civ-bar" style={{ display: 'flex', gap: 6, padding: 6, minHeight: 170, maxHeight: 'var(--civ-bar-max, 42vh)' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3, width: 78 }}>
           {(['map', 'ast', 'census', 'tools', 'goods'] as View[]).map((v) => (
             <button key={v} className={`civ-nav ${view === v ? 'on' : ''}`} onClick={() => setView(v)}>{v.toUpperCase()}</button>
           ))}
         </div>
         <StatusPanel state={s} id={you} />
-        <div className="civ-panel" style={{ flex: 1, padding: 8, display: 'flex', flexDirection: 'column', gap: 6, overflow: 'auto' }}>
+        <div className="civ-panel civ-grow" style={{ flex: 1, padding: 8, display: 'flex', flexDirection: 'column', gap: 6, overflow: 'auto' }}>
           {game.gameOver ? (
             <div className="civ-msg" style={{ padding: 10 }}>
               <div>Game over.</div>
@@ -221,6 +221,7 @@ export function OnlineGame({ gameId, token }: { gameId: string; token: string })
           <div className="civ-lbl">Turn {s.turn} · you are <b style={{ color: civById.get(you)?.color }}>{civById.get(you)?.name}</b></div>
           <SignInBar leaderboardHref="https://games-hub-5vo.pages.dev/leaderboard?game=advanced-civilization" />
           <button className="civ-btn" onClick={() => downloadLog(s, gameId)}>Download game log</button>
+          <TextSizeToggle />
           <ThemeToggle />
           <BugReport client={client} view={s} />
         </div>

@@ -164,6 +164,22 @@ export function ThemeToggle() {
   return <button className="civ-btn" onClick={flip} title="Switch the page between a dark and a light background">{light ? '☾ Dark background' : '☀ Light background'}</button>;
 }
 
+/** Larger text in the action and status panels, with a taller bar to hold it (a
+ *  smaller map). The trade screen rarely fits the usual 42% of the window, and
+ *  its text was hard to read (reports 720557e9, 3788881a). Remembered on this
+ *  device and applied before first paint, like the theme. */
+const TEXT_KEY = 'civ-text';
+export function TextSizeToggle() {
+  const [large, setLarge] = useState(() => document.documentElement.classList.contains('civ-large'));
+  const flip = () => {
+    const next = !large;
+    document.documentElement.classList.toggle('civ-large', next);
+    try { if (next) localStorage.setItem(TEXT_KEY, 'large'); else localStorage.removeItem(TEXT_KEY); } catch { /* ignore */ }
+    setLarge(next);
+  };
+  return <button className="civ-btn" onClick={flip} title="Make the bottom panel taller and its text larger, or put it back">{large ? '🔎 Normal text' : '🔎 Larger text'}</button>;
+}
+
 /** Best-effort "games played" counter from the games hub. Renders nothing until
  *  (and unless) the count loads — a down/slow counter never affects the screen. */
 function PlayCount() {
@@ -362,7 +378,7 @@ export default function App() {
         {view === 'map' && <MapArtBanner mapArt={mapArt} />}
       </div>
 
-      <div className="civ-bar" style={{ display: 'flex', gap: 6, padding: 6, minHeight: 170, maxHeight: '42vh' }}>
+      <div className="civ-bar" style={{ display: 'flex', gap: 6, padding: 6, minHeight: 170, maxHeight: 'var(--civ-bar-max, 42vh)' }}>
         {/* left nav */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3, width: 78 }}>
           {(['map', 'ast', 'census', 'tools', 'goods', 'log'] as View[]).map((v) => (
@@ -374,7 +390,7 @@ export default function App() {
         <StatusPanel state={state} id={focus} />
 
         {/* center: phase, message, actions */}
-        <div className="civ-panel" style={{ flex: 1, padding: 8, display: 'flex', flexDirection: 'column', gap: 6, overflow: 'auto' }}>
+        <div className="civ-panel civ-grow" style={{ flex: 1, padding: 8, display: 'flex', flexDirection: 'column', gap: 6, overflow: 'auto' }}>
           {result ? (
             <div className="civ-msg" style={{ padding: 10 }}>
               <div>Game over — winner: <b>{result.winners.map((w) => civById.get(w)?.name).join(', ')}</b></div>
@@ -426,6 +442,7 @@ export default function App() {
               {ALL_SHAPES.filter((s) => !s.isWater).map((s) => <polygon key={s.id} points={s.points} fill="#c8a86a" stroke="none" />)}
             </svg>
           </div>
+          <TextSizeToggle />
           <ThemeToggle />
           <HotseatReport state={state} focus={focus} />
         </div>
@@ -854,7 +871,7 @@ export function StatusPanel({ state, id }: { state: GameState; id: PlayerId }) {
     </div>
   );
   return (
-    <div className="civ-panel" style={{ width: 150, padding: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div className="civ-panel civ-grow" style={{ width: 150, padding: 6, display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ background: civById.get(id)?.color, color: '#fff', textAlign: 'center', fontWeight: 800, padding: 2, borderRadius: 3 }}>
         {civById.get(id)?.name.toUpperCase()}
       </div>

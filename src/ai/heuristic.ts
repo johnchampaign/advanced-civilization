@@ -479,7 +479,14 @@ function planMovement(state: GameState, actor: PlayerId, aggressive: boolean, de
       const def = state.areas[aid]!.city!;
       const pirate = !state.players[def];
       const required = pirate ? (eng(actor) ? 6 : 7) : toStorm(actor, def);
-      const defenders = state.areas[aid]!.tokens[def] ?? 0;
+      // A nation that moves after us can still bring in tokens from next door
+      // (keeping one in each area), so beat those too: in one 8-nation game 5 of
+      // 6 storms that ignored them failed, and all 29 others came off (report
+      // 0603c11c). With the calamity tracking in mayReturnOurCalamity this scored
+      // even over 64 mixed games (-7 points a nation, standard error 42).
+      const reserve = !pirate && state.activeOrder.indexOf(def) > state.activeOrder.indexOf(actor)
+        ? land(aid).reduce((t, n) => t + (state.areas[n]?.city ? 0 : Math.max(0, (state.areas[n]?.tokens[def] ?? 0) - 1)), 0) : 0;
+      const defenders = (state.areas[aid]!.tokens[def] ?? 0) + reserve;
       // Defending tokens fight first (§24.41); enough must survive to assault.
       let force = required;
       while (force < 20 && fight(force, defenders, 0, metal(actor), metal(def))[0] < required) force++;
@@ -1071,16 +1078,24 @@ function dealPaysUs(hand: Record<string, number>, give: TradeBundle, reply: Trad
  *  this trade phase: we gave them one (our own completed deals — no peeking),
  *  it isn't back in our hand, and the bundle has cards it doesn't name. At a
  *  table nobody takes three unnamed cards from the player they just stuck with
- *  Treachery; the computer did, and got it straight back (report f36dc5b2). */
+ *  Treachery; the computer did, and got it straight back (report f36dc5b2).
+ *  Whoever they have traded with since may hold it too (report 0603c11c): in one
+ *  8-nation game 68 of 77 bundles from such nations hid a calamity. Who traded
+ *  with whom is public (it's in the log); what they swapped is not, and isn't
+ *  read here. */
 function mayReturnOurCalamity(state: GameState, actor: PlayerId, partner: PlayerId, b: TradeBundle): boolean {
   const face = bundleFace(b);
   const named = Object.values(face.guaranteed).reduce((t, k) => t + k, 0);
   if (face.count <= named) return false;
   const hand = state.players[actor]!.hand;
-  return (state.negotiation.completed ?? []).some((d) => {
-    const gave = d.a === actor && d.b === partner ? d.aGave : d.b === actor && d.a === partner ? d.bGave : null;
-    return !!gave && Object.keys(gave.actual).some((c) => isCal(c) && (hand[c] ?? 0) < 1);
-  });
+  const holders = new Set<string>(); // deals run oldest first
+  for (const d of state.negotiation.completed ?? []) {
+    const gave = d.a === actor ? d.aGave : d.b === actor ? d.bGave : null;
+    if (gave) {
+      if (Object.keys(gave.actual).some((c) => isCal(c) && (hand[c] ?? 0) < 1)) holders.add(d.a === actor ? d.b : d.a);
+    } else if (holders.has(d.a) || holders.has(d.b)) { holders.add(d.a); holders.add(d.b); }
+  }
+  return holders.has(partner);
 }
 
 /** Most cards a computer player's offer may give. An offer naming several wanted

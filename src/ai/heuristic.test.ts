@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from 'digital-boardgame-framework';
 import { adapter, createGame, normalize } from '../engine/index.js';
-import { landNeighbors, navalDestinations, pieceConservationProblems } from '../engine/helpers.js';
+import { landNeighbors, navalDestinations, neighbors, pieceConservationProblems } from '../engine/helpers.js';
 import { advances, areaById, commodityById, pieceCounts } from '../data/index.js';
 import { availableNations, boardPresets } from '../engine/boards.js';
 import { HeuristicAI } from './heuristic.js';
@@ -378,6 +378,26 @@ describe('AI trade negotiation (open-offer board)', () => {
     expect((await ai.selectAction({ state: s, actor: 'babylon', adapter, rng: new Rng(1) })).type).not.toBe('acceptResponse');
   });
 
+  it("won't take unnamed cards from a nation our calamity may have been passed on to (report 0603c11c)", async () => {
+    const s = tradeState({ egypt: { ochre: 2, gems: 1, 'calamity:treachery': 1 }, babylon: { iron: 1, salt: 1, ochre: 1, gems: 1 } });
+    s.negotiation.offers = [{
+      id: 2, from: 'babylon', wants: ['gems'],
+      responses: [{ from: 'egypt', give: { actual: { gems: 1, 'calamity:treachery': 1, ochre: 1 }, declared: { gems: 1, ochre: 1 }, count: 3, claimed: { ochre: 1 } } }],
+      give: { actual: { iron: 1, salt: 1, ochre: 1 }, declared: { iron: 1, salt: 1 }, count: 3, claimed: { ochre: 1 } },
+    }];
+    s.negotiation.turnPointer = 1;
+    const three = { declared: { wine: 1, grain: 1 }, count: 3, claimed: { ochre: 1 } };
+    const toCrete = { a: 'babylon', b: 'crete', aGave: { ...three, actual: { wine: 1, grain: 1, 'calamity:treachery': 1 } }, bGave: { ...three, actual: { hides: 3 } } };
+    // The other two nations' cards are hidden from us: only that they traded is public.
+    const creteEgypt = { a: 'crete', b: 'egypt', aGave: { ...three, actual: {} }, bGave: { ...three, actual: {} } };
+    const choice = async () => (await ai.selectAction({ state: s, actor: 'babylon', adapter, rng: new Rng(1) })).type;
+    // Egypt and Crete traded before Crete got the calamity: Egypt can't have it.
+    s.negotiation.completed = [creteEgypt, toCrete];
+    expect(await choice()).toBe('acceptResponse');
+    s.negotiation.completed = [toCrete, creteEgypt];
+    expect(await choice()).not.toBe('acceptResponse');
+  });
+
   it('declines an answer that names the card it asked for if the swap costs it a set', async () => {
     const reply = { from: 'egypt' as PlayerId, give: { actual: { gems: 1, ochre: 2 }, declared: { gems: 1, ochre: 1 }, count: 3, claimed: { ochre: 1 } } };
     const s = tradeState({ egypt: { ochre: 2, hides: 1, gems: 1 }, babylon: { bronze: 2, ochre: 1, wine: 1 } });
@@ -528,6 +548,26 @@ describe('heuristic AI: movement and advances (reports 341f4378 / 9b9885cd)', ()
     const calm = await new HeuristicAI({ aggressive: false }).selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
     const u = adapter.applyAction(s, calm, 'egypt');
     expect(u.areas['memphis']?.tokens['egypt'] ?? 0).toBe(0);
+  });
+
+  it('leaves a city alone when a rival yet to move can reinforce it (report 0603c11c)', async () => {
+    // Egypt can bring 9 tokens to Memphis, enough for an undefended city; the
+    // eight Babylonians next door would arrive first.
+    const s = at('movement', { alexandria: 4, tanis: 4, fayum: 4 });
+    s.areas['memphis'] = { tokens: {}, city: 'babylon' };
+    const beside = [...areaById.values()].map((a) => a.id).find((aid) => !['alexandria', 'tanis', 'fayum'].includes(aid)
+      && !areaById.get(aid)!.isWater && neighbors(s, 'memphis').includes(aid))!;
+    s.areas[beside] = { tokens: { babylon: 8 } };
+    s.players['egypt']!.citiesAvailable = 0;
+    const sent = async (order: PlayerId[]) => {
+      s.activeOrder = order;
+      s.actedThisPhase = order.slice(0, order.indexOf('egypt'));
+      const act = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
+      return act.type === 'move' ? act.moves.filter((x) => x.to === 'memphis').reduce((t, x) => t + x.count, 0) : 0;
+    };
+    expect(await sent(['egypt', 'babylon'])).toBe(0);
+    // Once Babylon has moved, nobody can come to the city's aid.
+    expect(await sent(['babylon', 'egypt'])).toBeGreaterThanOrEqual(7);
   });
 
   it('lands tokens by ship to complete a storm force (§23.51)', async () => {

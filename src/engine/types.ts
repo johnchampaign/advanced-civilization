@@ -486,6 +486,8 @@ export interface GameState {
   /** §24.52: cities stormed this conflict phase whose attacker has not yet said
    *  how much of the ≤3 pillage they keep. Resolved one at a time, in order. */
   pendingPillage?: PendingPillage[];
+  /** This turn's conflicts are resolved and only pillage choices remain (§24.52). */
+  conflictResolved?: boolean;
   /** §22.3: ships owing maintenance this Ship Construction phase (count per player,
    *  snapshotted at phase entry — ships built this phase aren't maintained until
    *  next turn). Resolved when the player finishes; lets them decline maintenance

@@ -143,6 +143,24 @@ describe('combat step-through capture (lastCombats)', () => {
     expect(ev!.modifiers.some((m) => /Metalworking/.test(m))).toBe(true); // §32.231 surfaced
     expect(ev!.after.find((f) => f.id === 'egypt')?.tokens ?? 0).toBe(0); // egypt wiped
   });
+
+  it('keeps the starting forces after a pillage choice pauses the phase (report 734383c6)', () => {
+    const second = elsewhere[0]!;
+    const paused = runConflict(scenario(
+      { egypt: { [cityArea.id]: 9, [second.id]: 9, [sus2.id]: 4 }, babylon: { [sus2.id]: 4 } },
+      { babylon: [cityArea.id, second.id] },
+    ));
+    const report = paused.lastCombats;
+    expect(report!.map((c) => c.area).sort()).toEqual([cityArea.id, second.id, sus2.id].sort());
+    expect(paused.pendingPillage).toHaveLength(2);
+    let s = adapter.applyAction(paused, { type: 'pillage', count: 3 }, 'egypt');
+    expect(s.lastCombats).toEqual(report); // still one choice to go
+    s = adapter.applyAction(s, { type: 'pillage', count: 3 }, 'egypt');
+    expect(s.phase).not.toBe('conflict');
+    expect(s.lastCombats).toEqual(report);
+    expect(s.lastCombats!.find((c) => c.area === sus2.id)!.before.map((f) => f.tokens)).toEqual([4, 4]);
+    expect(s.conflictResolved).toBeUndefined(); // next turn's conflicts run
+  });
 });
 
 describe('§24.34 pirate city assault', () => {

@@ -442,6 +442,13 @@ function applyBuildShips(s: GameState, actor: PlayerId, builds: { area: string; 
 }
 
 function runConflict(s: GameState): void {
+  // Coming back from a pillage choice (§24.52): the fighting is already done, and
+  // running it again would replace the combat report with the survivors
+  // (report 734383c6).
+  if (s.conflictResolved) {
+    if (!s.pendingPillage?.length) delete s.conflictResolved;
+    return;
+  }
   // Conflict resolves combat only (§24). Population limits are NOT enforced here
   // — surplus population is removed later, after city construction (§26.1), so a
   // player may temporarily over-stack an area to gather the tokens a city needs.
@@ -476,6 +483,7 @@ function runConflict(s: GameState): void {
   }
   for (const aid of conflictAreas) combats.push({ area: aid, before: before[aid]!, after: forcesIn(s, aid), modifiers: modifiers[aid]!, note: note[aid]!.join(' ') });
   s.lastCombats = combats; // surfaced for the step-through combat modal
+  if (s.pendingPillage?.length) s.conflictResolved = true;
   s.rngState = rng.serialize();
 }
 

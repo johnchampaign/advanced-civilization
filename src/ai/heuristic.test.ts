@@ -713,6 +713,19 @@ describe('heuristic AI: movement and advances (reports 341f4378 / 9b9885cd)', ()
     expect(await pick([])).toBe('coinage');
     expect(await pick(['memphis', 'tanis', 'sais'])).toBe('medicine');
   });
+  it('with Coinage, taxes at 3 only while treasury is smaller than the stock left over (report 062aca74)', async () => {
+    const rate = async (stock: number, treasury: number) => {
+      const s = at('taxation', { thebes: 2 });
+      for (const aid of ['memphis', 'tanis', 'sais']) s.areas[aid] = { tokens: {}, city: 'egypt' };
+      const p = s.players['egypt']!;
+      p.advances = ['coinage']; p.stock = stock; p.treasury = treasury;
+      const action = await ai.selectAction({ state: s, actor: 'egypt', adapter, rng: new Rng(1) });
+      return action.type === 'setTaxRate' ? action.rate : action.type;
+    };
+    expect(await rate(20, 5)).toBe(3); // 11 left in stock against 5
+    expect(await rate(20, 15)).toBe(2);
+    expect(await rate(4, 27)).toBe(1); // 2 a city would leave a city unpaid (§19.31)
+  });
   it('with three cities, buys Medicine as soon as it can, even over a new colour group', async () => {
     // No Civics card yet, so Literacy opens a new colour group — which used to
     // outrank everything. 120 in treasury pays for one of the two, not both.

@@ -140,6 +140,9 @@ export function OnlineGame({ gameId, token }: { gameId: string; token: string })
     return () => clearTimeout(t);
   }, [game.view?.phase, game.yourTurn, game.you, planner.origin, view]);
 
+  // Combat report → "Show on the map"; the delay lets the recentring above go first.
+  const showArea = useCallback((area: string) => { setView('map'); setTimeout(() => scrollBoardTo(boardRef.current, area), 150); }, []);
+
   if (game.error) return <Centered>Connection error: {game.error.message}</Centered>;
   if (!game.view) return <Centered>Connecting to game {gameId}…</Centered>;
   const s = game.view;
@@ -155,7 +158,7 @@ export function OnlineGame({ gameId, token }: { gameId: string; token: string })
   return (
     <AreaPeekProvider>
       <div ref={boardRef} style={{ flex: 1, position: 'relative', overflow: 'auto', background: view === 'map' ? '#0d3a4a' : 'var(--civ-view)' }}>
-        <CombatModal events={s.lastCombats ?? []} you={you} />
+        <CombatModal events={s.lastCombats ?? []} you={you} onShowArea={showArea} />
         <CalamityModal events={s.phase === 'calamity' ? [] : (s.lastCalamities ?? [])} you={you} />
         {view === 'map'
           ? <Board

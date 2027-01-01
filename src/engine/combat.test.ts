@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adapter, createGame } from './index.js';
+import { adapter, cityAssaultNeed, createGame } from './index.js';
 import { areas, pieceCounts } from '../data/index.js';
 import { pieceConservationProblems } from './helpers.js';
 import type { GameState, PlayerId } from './types.js';
@@ -160,6 +160,17 @@ describe('combat step-through capture (lastCombats)', () => {
     expect(s.lastCombats).toEqual(report);
     expect(s.lastCombats!.find((c) => c.area === sus2.id)!.before.map((f) => f.tokens)).toEqual([4, 4]);
     expect(s.conflictResolved).toBeUndefined(); // next turn's conflicts run
+  });
+});
+
+describe('§24.35 cityAssaultNeed', () => {
+  it.each([
+    [[], [], 7], [['engineering'], [], 6], [[], ['engineering'], 8], [['engineering'], ['engineering'], 7],
+  ] as [string[], string[], number][])('attacker %j, defender %j needs %i', (egypt, babylon, need) => {
+    const at = (n: number) => runConflict(scenario({ egypt: { [cityArea.id]: n } }, { babylon: [cityArea.id] }, { advances: { egypt, babylon } }));
+    expect(cityAssaultNeed(scenario({}, {}, { advances: { egypt, babylon } }), 'egypt', 'babylon')).toBe(need);
+    expect(at(need - 1).areas[cityArea.id]!.city).toBe('babylon');
+    expect(at(need).areas[cityArea.id]!.city).toBeUndefined();
   });
 });
 

@@ -4,7 +4,7 @@ import { createInitialState, type NewGameOptions } from './setup.js';
 import type { GameState } from './types.js';
 
 export * from './types.js';
-export { CivAdapter, victoryScore, normalize, setupTaxation, monotheismTargets, militaryLast, floodPlainOf, FLOOD_SAFE_SITES, VOLCANO_GROUPS, areaLimitFor, supportOutlook } from './engine.js';
+export { CivAdapter, victoryScore, normalize, setupTaxation, monotheismTargets, militaryLast, floodPlainOf, FLOOD_SAFE_SITES, VOLCANO_GROUPS, areaLimitFor, supportOutlook, cityAssaultNeed } from './engine.js';
 export { createInitialState } from './setup.js';
 export type { NewGameOptions } from './setup.js';
 export { astOrder, astRank, censusOrder } from './helpers.js';

@@ -514,7 +514,7 @@ function combatModifiers(s: GameState, aid: string): string[] {
     if (attackers.length === 1) {
       const atk = attackers[0]!, def = a.city;
       const ae = hasEng(s, atk), de = hasEng(s, def);
-      const thr = ae && !de ? 6 : de && !ae ? 8 : 7;
+      const thr = cityAssaultNeed(s, atk, def);
       out.push(`City assault — ${thr} tokens needed to take ${pname(s, def)}’s city${ae ? ', attacker has Engineering' : ''}${de ? ', defender has Engineering' : ''} (§24.35)`);
     } else if (a.pirateCity) {
       out.push('Pirate city — 7 tokens needed to storm it (§24.34)');
@@ -528,6 +528,12 @@ const isPlayer = (s: GameState, id: PlayerId) => id in s.players;
 const isNeutral = (id: PlayerId) => id === BARBARIAN || id === PIRATE;
 const hasMetal = (s: GameState, id: PlayerId) => isPlayer(s, id) && has(player(s, id), 'metalworking');
 const hasEng = (s: GameState, id: PlayerId) => isPlayer(s, id) && has(player(s, id), 'engineering');
+/** Tokens needed to storm a city (§24.3, §24.35): 7, or 6 if only the attacker
+ *  holds Engineering, or 8 if only the defender does. Pirate cities hold none. */
+export function cityAssaultNeed(s: GameState, attacker: PlayerId, defender: PlayerId): number {
+  const ae = hasEng(s, attacker), de = hasEng(s, defender);
+  return ae && !de ? 6 : de && !ae ? 8 : 7;
+}
 
 /** Token-vs-token attrition (§24.2). Nations remove their own tokens one at a
  *  time in round-robin, in removal order — non-Metalworking before Metalworking
@@ -602,7 +608,7 @@ function resolveCityAssault(s: GameState, aid: string, attacker: PlayerId, rng: 
   // Metalworking both apply; pirates hold no advances. Surviving pirate tokens
   // vanish. It may be pillaged, but there is no card to steal (no victim hand).
   if (defender === PIRATE) {
-    const req = hasEng(s, attacker) ? 6 : 7;
+    const req = cityAssaultNeed(s, attacker, PIRATE);
     if (atk < req) { setTokens(s, aid, attacker, 0); returnLostToStock(s, attacker, atk); log(s, 'city.storm.fail', attacker, `${attacker} failed to take the pirate city in ${areaName(aid)} (needed ${req}).`, { area: aid, pirate: true, required: req, lost: atk }); return; }
     delete a.city; delete a.pirateCity;
     a.tokens[PIRATE] = req - 1;
@@ -612,12 +618,10 @@ function resolveCityAssault(s: GameState, aid: string, attacker: PlayerId, rng: 
     offerPillage(s, attacker, aid);
     return;
   }
-  const attEng = hasEng(s, attacker), defEng = hasEng(s, defender);
   // Neutral attackers are logged by name ("Barbarians"), not by their internal id.
   const who = isNeutral(attacker) ? pname(s, attacker) : attacker;
-  let required = 7, replacement = 6;
-  if (attEng && !defEng) { required = 6; replacement = 5; }
-  else if (defEng && !attEng) { required = 8; replacement = 7; }
+  const required = cityAssaultNeed(s, attacker, defender);
+  const replacement = required - 1;
   if (atk < required) {
     setTokens(s, aid, attacker, 0);
     returnLostToStock(s, attacker, atk);

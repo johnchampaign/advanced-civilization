@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { Rng, recordPlay, recordFinish } from 'digital-boardgame-framework';
-import { adapter, createGame, victoryScore, astRank, areaLimitFor, supportOutlook, FLOOD_SAFE_SITES, VOLCANO_GROUPS } from '../engine/index.js';
+import { adapter, createGame, victoryScore, astRank, areaLimitFor, supportOutlook, cityAssaultNeed, FLOOD_SAFE_SITES, VOLCANO_GROUPS } from '../engine/index.js';
 import type { Action, GameState, PlayerId, CalamityEvent, CombatEvent, TradeBundle } from '../engine/index.js';
 import { advanceById, advances as ALL_ADVANCES, adjacency, areaById, astTrackFor, calamityById, civById, civilizations, commodityById, epochs, playAreas, shipNeighbors, ADVANCE_EFFECTS, CALAMITY_DESC } from '../data/index.js';
 import type { AstTrack } from '../data/index.js';
@@ -321,6 +321,10 @@ export default function App() {
     return () => clearTimeout(t);
   }, [actor, state.phase, view, inMovement, planner.origin]);
 
+  // "Show on the map" in the combat report (report fb36aaf7). The delay lets the
+  // recentring effect above go first when this also switches back to the map.
+  const showArea = useCallback((area: string) => { setView('map'); setTimeout(() => scrollBoardTo(boardRef.current, area), 150); }, []);
+
   const mapArt = useMapArt(); // bring-your-own board artwork (none shipped)
   // Back to the civilization picker. SYSTEM reads like a settings menu, so keep
   // the guard (report f60ac6cf) — but with autosave the game is recoverable, so
@@ -356,7 +360,7 @@ export default function App() {
   return (
     <AreaPeekProvider>
       <div ref={boardRef} style={{ flex: 1, position: 'relative', overflow: 'auto', background: view === 'map' ? '#0d3a4a' : 'var(--civ-view)' }}>
-        <CombatModal events={state.lastCombats ?? []} you={focus} />
+        <CombatModal events={state.lastCombats ?? []} you={focus} onShowArea={showArea} />
         {/* Replay calamities only once the phase is fully resolved (interactive
             choices happen inline during the phase, not via this replay). */}
         {/* "You" is the human's nation, not whoever is acting: keyed on the
@@ -532,12 +536,18 @@ const cityPoints = (cx: number, cy: number, r: number) => polyPoints(cx, cy, r *
 /** Hover-to-locate (report d0217cc6). Panels that list areas — cities to build,
  *  cities to reduce, units to give up — flag the area under the pointer here, and
  *  the board outlines it so you can see WHERE the name on the button is. */
-const PeekCtx = createContext<{ peek: ReadonlySet<string>; setPeek: (a: ReadonlySet<string>) => void }>({ peek: new Set(), setPeek: () => {} });
+const PeekCtx = createContext<{
+  peek: ReadonlySet<string>; setPeek: (a: ReadonlySet<string>) => void;
+  /** An area a report is showing on the map. Kept apart from `peek`, which any
+   *  button the pointer passes over would clear. */
+  spot: string | null; setSpot: (a: string | null) => void;
+}>({ peek: new Set(), setPeek: () => {}, spot: null, setSpot: () => {} });
 const NO_PEEK: ReadonlySet<string> = new Set();
 
 export function AreaPeekProvider({ children }: { children: ReactNode }) {
   const [peek, setPeek] = useState<ReadonlySet<string>>(NO_PEEK);
-  const value = useMemo(() => ({ peek, setPeek }), [peek]);
+  const [spot, setSpot] = useState<string | null>(null);
+  const value = useMemo(() => ({ peek, setPeek, spot, setSpot }), [peek, spot]);
   return <PeekCtx.Provider value={value}>{children}</PeekCtx.Provider>;
 }
 
@@ -569,7 +579,7 @@ export function Board({ state, selected, onSelect, highlight, zoomTo, origin, mo
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   // The area a side-panel button is currently pointing at (report d0217cc6).
-  const { peek } = useContext(PeekCtx);
+  const { peek, spot } = useContext(PeekCtx);
   // Optional terrain HUD (report e6de51c9): overlay glyphs for the printed
   // volcano / city-site / flood-plain markers so they can be read at a glance
   // without hovering each area. Off by default to keep the board uncluttered.
@@ -695,7 +705,7 @@ export function Board({ state, selected, onSelect, highlight, zoomTo, origin, mo
           const agriHere = showCap && !a.city && !!agricultureHolder(state, aid);
           const isHi = highlight.has(aid);
           const isSel = selected === aid;
-          const isPeek = peek.has(aid);
+          const isPeek = peek.has(aid) || spot === aid;
           const isOrigin = origin === aid;
           const isMoved = !!moved?.has(aid);
           const isPirate = a.city === PIRATE;
@@ -1295,6 +1305,8 @@ export interface MovementPlanner {
   /** Areas where, as planned, tokens would be thrown away as surplus population
    *  at the end of the turn (§26.1) — shown as a confirm step before finishing. */
   surplusWarnings: { area: string; name: string; tokens: number; keep: number; lost: number; canBuild: boolean }[];
+  /** Attacks on cities planned with too few tokens, which would all be lost (§24.31). */
+  assaultWarnings: { area: string; name: string; city: PlayerId; tokens: number; need: number }[];
   /** What building a city on every site the plan fills would leave: supporting
    *  tokens against the 2 a city needs (§26.31) and stock for next turn's tax
    *  (§19.31). Null when the plan fills no city site. */
@@ -1589,6 +1601,21 @@ export function useMovementPlanner(
     return out.sort((x, y) => y.lost - x.lost);
   }, [active, actor, state, previewState]);
 
+  // A city shrugs off an attack that is too small and every attacker is lost
+  // (§24.31). One wrong click split a 7-token attack into 5 on one city and 2 on
+  // the city next door (report 0c9a7441), so say so before the moves are final.
+  const assaultWarnings = useMemo(() => {
+    if (!active || !actor) return [];
+    const out: MovementPlanner['assaultWarnings'] = [];
+    for (const [aid, a] of Object.entries(previewState.areas)) {
+      const tokens = a.tokens[actor] ?? 0;
+      if (tokens <= 0 || !a.city || a.city === actor) continue;
+      const need = cityAssaultNeed(state, actor, a.city);
+      if (tokens < need) out.push({ area: aid, name: areaById.get(aid)?.name ?? aid, city: a.city, tokens, need });
+    }
+    return out;
+  }, [active, actor, state, previewState]);
+
   // The city-building outlook, while tokens can still be moved: six tokens on
   // each of four sites builds four cities but leaves nothing to support them
   // (report a4a9c043). Tokens on the sites become cities; the rest stay up to
@@ -1618,21 +1645,21 @@ export function useMovementPlanner(
     };
   }, [active, actor, state, previewState]);
 
-  return { active, origin, count, queued, highlight, available, destinations, embarkHint, surplusWarnings, cityOutlook, onBoardClick, setCount, removeQueued, undoLast, commit, pass, previewState, moved,
+  return { active, origin, count, queued, highlight, available, destinations, embarkHint, surplusWarnings, assaultWarnings, cityOutlook, onBoardClick, setCount, removeQueued, undoLast, commit, pass, previewState, moved,
     voyage, voyageInfo, startVoyage, cancelVoyage, undoStop, finishVoyage, setStopLoad, setStopUnload, queuedVoyages, removeQueuedVoyage,
     shipsAt: shipsLeft };
 }
 
 export function MovementControls({ planner }: { planner: MovementPlanner }) {
-  const { origin, count, queued, available, setCount, removeQueued, undoLast, commit, pass, surplusWarnings, cityOutlook } = planner;
+  const { origin, count, queued, available, setCount, removeQueued, undoLast, commit, pass, surplusWarnings, assaultWarnings, cityOutlook } = planner;
   const cap = origin ? available(origin) : 0;
   const name = (a: string) => areaById.get(a)?.name ?? a;
   // "Are you sure?" step before finishing, when the plan would throw tokens away
   // as surplus population (report 88068532). Confirm once, then it goes through.
   const [confirming, setConfirming] = useState(false);
-  useEffect(() => { setConfirming(false); }, [queued]);
+  useEffect(() => { setConfirming(false); }, [queued, planner.queuedVoyages]);
   const finish = () => {
-    if ((surplusWarnings.length || cityOutlook?.short) && !confirming) { setConfirming(true); return; }
+    if ((assaultWarnings.length || surplusWarnings.length || cityOutlook?.short) && !confirming) { setConfirming(true); return; }
     if (queued.length || planner.queuedVoyages.length) commit(); else pass();
   };
   const voyage = planner.voyage, vInfo = planner.voyageInfo;
@@ -1779,6 +1806,12 @@ export function MovementControls({ planner }: { planner: MovementPlanner }) {
 
       {confirming && (
         <div className="civ-msg" style={{ padding: '6px 10px', border: '1px solid #c9a24a', background: 'rgba(120,90,30,0.35)', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {assaultWarnings.length > 0 && <b style={{ color: '#ffd98a' }}>⚠ Too few tokens to take a city — every attacker would be lost</b>}
+          {assaultWarnings.map((w) => (
+            <span key={`assault-${w.area}`}>
+              <b>{w.name}</b>: {w.tokens} token{w.tokens === 1 ? '' : 's'} against a city held by {nationName(w.city)} — you need <b>{w.need}</b> (§24.3).
+            </span>
+          ))}
           {surplusWarnings.length > 0 && <b style={{ color: '#ffd98a' }}>⚠ Surplus population — tokens would be thrown away</b>}
           {surplusWarnings.map((w) => (
             <span key={w.area}>
@@ -1788,7 +1821,7 @@ export function MovementControls({ planner }: { planner: MovementPlanner }) {
           {!!cityOutlook?.short && (
             <span><b style={{ color: '#ffd98a' }}>⚠ Too few supporting tokens</b>: building every city you've set up would leave {cityOutlook.support} tokens to support {cityOutlook.cities} cities, which need {2 * cityOutlook.cities} — about {cityOutlook.short} would be reduced.</span>
           )}
-          <span className="civ-lbl">{surplusWarnings.length ? 'Move them somewhere they can live' : 'Spread tokens out to support the new cities, or plan to build fewer'}, or finish anyway.</span>
+          <span className="civ-lbl">{surplusWarnings.length ? 'Move them somewhere they can live' : cityOutlook?.short ? 'Spread tokens out to support the new cities, or plan to build fewer' : 'Undo a move, or send more tokens'}, or finish anyway.</span>
         </div>
       )}
 
@@ -3042,23 +3075,45 @@ const Swatch = ({ id }: { id: string }) => (
   <span style={{ display: 'inline-block', width: 10, height: 10, background: nationColor(id), border: '1px solid #d8cfb8', borderRadius: 2, marginRight: 6 }} />
 );
 
+/** How long "Show on the map" keeps a report out of the way (report fb36aaf7). */
+const SHOW_AREA_MS = 10_000;
+
 /** Generic step-through overlay: pages through `pages` one at a time, each behind
  *  an Acknowledge button; the final page's Continue dismisses it (tracked by
  *  `token` so a fresh batch of events re-opens it). */
-function StepModal({ token, pages, accent }: { token: string; pages: ReactNode[]; accent: string }) {
+function StepModal({ token, pages, accent, areas, onShowArea }: {
+  token: string; pages: ReactNode[]; accent: string;
+  /** The area each page is about, in page order, for its "Show on the map" button. */
+  areas?: string[]; onShowArea?: (area: string) => void;
+}) {
   const [seen, setSeen] = useState('');
   const [i, setI] = useState(0);
-  useEffect(() => { setI(0); }, [token]);
+  const { spot, setSpot } = useContext(PeekCtx);
+  useEffect(() => { setI(0); setSpot(null); }, [token, setSpot]);
+  // The report steps aside while its area is lit up, then comes back by itself.
+  useEffect(() => {
+    if (!spot) return;
+    const t = setTimeout(() => setSpot(null), SHOW_AREA_MS);
+    return () => clearTimeout(t);
+  }, [spot, setSpot]);
   if (!pages.length || seen === token) return null;
   const idx = Math.min(i, pages.length - 1);
   const last = idx >= pages.length - 1;
+  const area = areas?.[idx];
+  if (area && spot === area) return (
+    <div style={{ position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 120, display: 'flex', alignItems: 'center', gap: 12, background: 'var(--civ-dialog)', color: 'var(--civ-ink)', padding: '8px 14px', borderRadius: 10, border: '2px solid #ff5cf1', boxShadow: '0 4px 18px #000c' }}>
+      <span><b>{areaById.get(area)?.name ?? area}</b> is outlined in pink</span>
+      <button className="civ-btn" onClick={() => setSpot(null)}>Back to the report</button>
+    </div>
+  );
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'var(--civ-backdrop)', display: 'grid', placeItems: 'center', zIndex: 120 }}>
       <div style={{ background: 'var(--civ-dialog)', color: 'var(--civ-ink)', padding: 22, borderRadius: 12, border: `2px solid ${accent}`, width: 500, maxWidth: '92vw', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 8px 40px #000' }}>
         {pages[idx]}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 16 }}>
           <span className="civ-lbl" style={{ color: 'var(--civ-ink3)' }}>{idx + 1} / {pages.length}</span>
-          <span style={{ display: 'flex', gap: 6 }}>
+          <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {area && onShowArea && <button className="civ-btn" title="Hide this report for 10 seconds and outline the area on the map" onClick={() => { setSpot(area); onShowArea(area); }}>Show on the map</button>}
             {/* The full story stays in the log; no need to click through every page (report 102e774c). */}
             {!last && <button className="civ-btn" onClick={() => setSeen(token)}>Skip the rest</button>}
             <button className="civ-btn" onClick={() => (last ? setSeen(token) : setI((x) => x + 1))}>{last ? 'Continue' : 'Acknowledge →'}</button>
@@ -3121,7 +3176,7 @@ export function CalamityModal({ events, you }: { events: CalamityEvent[]; you?: 
 /** Step-through of the latest conflict phase: each territory's combat in turn —
  *  the forces at the start, the modifiers that shape it (Metalworking removal
  *  order, Engineering thresholds), and the losses / outcome (§24). */
-export function CombatModal({ events }: { events: CombatEvent[]; you?: PlayerId }) {
+export function CombatModal({ events, onShowArea }: { events: CombatEvent[]; you?: PlayerId; onShowArea?: (area: string) => void }) {
   const pages: ReactNode[] = events.map((e, n) => {
     const name = areaById.get(e.area)?.name ?? e.area;
     const afterById = new Map(e.after.map((f) => [f.id, f]));
@@ -3153,7 +3208,7 @@ export function CombatModal({ events }: { events: CombatEvent[]; you?: PlayerId 
       </div>
     );
   });
-  return <StepModal token={`cmb:${JSON.stringify(events)}`} pages={pages} accent="#8a4b2a" />;
+  return <StepModal token={`cmb:${JSON.stringify(events)}`} pages={pages} accent="#8a4b2a" areas={events.map((e) => e.area)} onShowArea={onShowArea} />;
 }
 
 export function prettyPhase(p: string): string {
